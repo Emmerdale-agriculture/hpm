@@ -362,7 +362,8 @@ export function buildLinkDraft(c: LinkCandidate, links: number, s: LinkSettings,
   return {
     pageUrl: c.page,
     // Label only: outcomes judge the whole page against `baseline`.
-    leadQuery: c.queries.find((q) => usableAnchor(q.query, c))?.query ?? c.queries[0]?.query ?? '',
+    // Picked from the stored 8 so the digest can show this row's stats.
+    leadQuery: c.queries.slice(0, 8).find((q) => usableAnchor(q.query, c))?.query ?? c.queries[0]?.query ?? '',
     queries: c.queries.slice(0, 8),
     linksRequested: links,
     targetDa: targetDaFor(c, s),

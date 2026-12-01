@@ -156,29 +156,42 @@ export async function runLinkBrief(args: {
   };
 }
 
-/** Whole-page GSC totals for these URLs over a window, one call per page. */
+/**
+ * Whole-page GSC totals (every query) for these URLs over a window. One
+ * page-dimension call for the whole site (~100 pages), filtered here, so a
+ * brief or an outcome review costs one request however many pages it has.
+ * A page with no row or no impressions is left out of the map: no baseline
+ * is better than a zero one (callers fall back to the lead query).
+ */
 export async function pageTotals(
   range: { start: string; end: string },
   urls: string[],
 ): Promise<Map<string, PageBaseline>> {
+  const want = new Set(urls);
   const out = new Map<string, PageBaseline>();
-  for (const url of urls) {
-    const [r] = await gscQuery({
-      startDate: range.start,
-      endDate: range.end,
-      dimensions: ['page'],
-      filters: [{ dimension: 'page', expression: url }],
-      rowLimit: 1,
-    });
+  if (want.size === 0) return out;
+  const rows = await gscQuery({ startDate: range.start, endDate: range.end, dimensions: ['page'], rowLimit: 1000 });
+  for (const r of rows) {
+    const url = r.keys?.[0];
+    if (!url || !want.has(url) || !(r.impressions > 0)) continue;
     out.set(url, {
-      clicks: r?.clicks ?? 0,
-      impressions: r?.impressions ?? 0,
-      position: r ? Math.round(r.position * 10) / 10 : 0,
+      clicks: r.clicks,
+      impressions: r.impressions,
+      position: Math.round(r.position * 10) / 10,
       start: range.start,
       end: range.end,
+      basis: 'brief',
     });
   }
   return out;
+}
+
+/** The 28 days of GSC data before a date (GSC lags ~1 day; never past yesterday). */
+export function windowBefore(liveAt: Date): { start: string; end: string } {
+  const yesterday = new Date(Date.now() - 86_400_000);
+  const end = new Date(Math.min(liveAt.getTime() - 86_400_000, yesterday.getTime()));
+  const start = new Date(end.getTime() - 27 * 86_400_000);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
 /**

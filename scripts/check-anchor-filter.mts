@@ -2,7 +2,7 @@
  * scripts/check-anchor-filter.mts — table-driven check for Cheatcode's
  * backlink anchor filter (usableAnchor / anchorsFor in
  * src/app/api/cheatcode/lib/link-targets.ts). No test runner in this repo,
- * so: node_modules/.bin/tsx scripts/check-anchor-filter.mts  → exits 1 on failure.
+ * so: npm run check:cheatcode  → exits 1 on failure.
  */
 import { anchorsFor, usableAnchor } from '../src/app/api/cheatcode/lib/link-targets';
 

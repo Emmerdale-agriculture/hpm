@@ -91,26 +91,38 @@ export async function reviewOutcomes(
   const current = new Map(grouped.map((r) => [r.query, r]));
   const seen = new Set<string>();
   const out: OutcomeCheck[] = [];
+  // Whole-page totals for every baselined link target, in one GSC call.
+  const draftOf = (d: (typeof res.docs)[number]) =>
+    d.type === 'link_target' && d.draftContent && typeof d.draftContent === 'object' && !Array.isArray(d.draftContent)
+      ? (d.draftContent as Partial<LinkTargetDraft>)
+      : null;
+  let pageNow: Map<string, PageBaseline> | null = null;
+  const baselined = res.docs.map(draftOf).filter((x) => x?.baseline && x.pageUrl).map((x) => x!.pageUrl!);
+  if (baselined.length) {
+    try {
+      pageNow = await pageTotals(range, baselined);
+    } catch {
+      pageNow = null; // can't tell flat from gone — those rows are skipped below
+    }
+  }
+
   for (const d of res.docs) {
+    const draft = draftOf(d);
+    // One verdict per page for link targets, whichever path judges it
+    // (an old lead-query brief and a newer whole-page one must not both report).
+    if (draft?.pageUrl) {
+      const pageKey = `P|${draft.pageUrl}`;
+      if (seen.has(pageKey)) continue;
+      seen.add(pageKey);
+    }
     // Link targets with a whole-page baseline: judge the page holistically
-    // (all its searches, page dimension), same-length window as the brief.
-    const draft =
-      d.type === 'link_target' && d.draftContent && typeof d.draftContent === 'object' && !Array.isArray(d.draftContent)
-        ? (d.draftContent as Partial<LinkTargetDraft>)
-        : null;
+    // (all its searches, page dimension), same-length window as the baseline.
     if (draft?.baseline && draft.pageUrl) {
-      const key = `P|${draft.pageUrl}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let now: PageBaseline | undefined;
-      try {
-        now = (await pageTotals(range, [draft.pageUrl])).get(draft.pageUrl);
-      } catch {
-        continue; // can't tell flat from gone — leave it out rather than guess
-      }
+      if (!pageNow) continue;
+      const now = pageNow.get(draft.pageUrl);
       const b = draft.baseline;
       const before = { impressions: b.impressions, clicks: b.clicks, position: b.position };
-      const nowM = now && now.impressions > 0 ? { impressions: now.impressions, clicks: now.clicks, position: now.position } : null;
+      const nowM = now ? { impressions: now.impressions, clicks: now.clicks, position: now.position } : null;
       out.push({
         id: Number(d.id),
         query: `${String(d.query).replace(/^links → /, '')} (whole page, all searches)`,
@@ -119,7 +131,7 @@ export async function reviewOutcomes(
         weekIdentified: String(d.weekIdentified),
         before,
         now: nowM,
-        verdict: verdictFor(before, nowM),
+        verdict: wholePageVerdict(before, nowM),
         linksLive: d.linksLive ?? 0,
         wholePage: true,
       });
@@ -131,8 +143,10 @@ export async function reviewOutcomes(
         ? (d.draftContent as { leadQuery?: unknown }).leadQuery
         : undefined;
     const query = typeof lead === 'string' && lead ? lead : String(d.query);
-    if (seen.has(`${d.type === 'link_target' ? 'L' : 'Q'}|${query}`)) continue; // latest decision per query only
-    seen.add(`${d.type === 'link_target' ? 'L' : 'Q'}|${query}`);
+    if (!draft?.pageUrl) {
+      if (seen.has(`${d.type === 'link_target' ? 'L' : 'Q'}|${query}`)) continue; // latest decision per query only
+      seen.add(`${d.type === 'link_target' ? 'L' : 'Q'}|${query}`);
+    }
     // A link target's own metrics are page totals; compare like with like
     // using the lead query's row as it stood when the brief was written.
     const leadRow =
@@ -209,6 +223,31 @@ export async function linksInProgress(payload: Payload): Promise<NonNullable<Age
       weekIdentified: String(d.weekIdentified),
     };
   });
+}
+
+/**
+ * Whole-page verdict. Average position across ALL a page's searches is
+ * diluted when links bring in new long-tail impressions at deep positions
+ * (rankings and clicks up, average position "worse"), so traffic leads:
+ * clicks first, then impressions; position only counts when impressions
+ * held roughly steady (within a third), i.e. the same searches moved.
+ */
+export function wholePageVerdict(
+  before: { impressions: number; clicks: number; position: number },
+  now: { impressions: number; clicks: number; position: number } | null,
+): OutcomeCheck['verdict'] {
+  if (!now) return 'gone';
+  const clicksUp = now.clicks >= before.clicks + 3 && now.clicks >= before.clicks * 1.3;
+  const clicksDown = before.clicks >= 5 && now.clicks <= before.clicks * 0.7;
+  if (clicksUp && !clicksDown) return 'improved';
+  if (clicksDown) return 'worse';
+  const impRatio = before.impressions > 0 ? now.impressions / before.impressions : 1;
+  if (impRatio >= 1.5) return 'improved';
+  if (impRatio <= 0.67) return 'worse';
+  const moved = before.position - now.position;
+  if (before.position > 0 && moved >= POSITION_DELTA) return 'improved';
+  if (before.position > 0 && moved <= -POSITION_DELTA) return 'worse';
+  return 'flat';
 }
 
 export function verdictFor(

@@ -20,7 +20,7 @@
     "import-wp": "node scripts/import-from-wp.mjs",
     "analyze": "ANALYZE=true npm run build",
     "postinstall": "patch-package",
-    "check:anchors": "tsx scripts/check-anchor-filter.mts"
+    "check:cheatcode": "tsx scripts/check-anchor-filter.mts && tsx scripts/check-link-outcomes.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

@@ -24,7 +24,7 @@ type Draft = {
   daBand?: { min: number; max: number };
   anchors?: Array<{ text: string; kind?: string; share?: number }>;
   anchorPlan?: string[];
-  baseline?: { clicks: number; impressions: number; position: number; start: string; end: string };
+  baseline?: { clicks: number; impressions: number; position: number; start: string; end: string; basis?: string };
 };
 type Placement = { id: string; anchor?: string | null; sourceUrl?: string | null; da?: number | null; liveAt: string };
 
@@ -187,7 +187,8 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
                 </div>
                 {draft.baseline && (
                   <div style={muted}>
-                    Starting point (whole page, all searches, {draft.baseline.start} → {draft.baseline.end}):{' '}
+                    Starting point (whole page, all searches, {draft.baseline.start} → {draft.baseline.end}
+                    {draft.baseline.basis === 'first-link' ? ', the 28 days before the first link' : ''}):{' '}
                     {draft.baseline.clicks} clicks · {draft.baseline.impressions} impressions · avg position{' '}
                     {draft.baseline.position.toFixed(1)}
                   </div>

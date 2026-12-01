@@ -125,6 +125,8 @@ export type PageBaseline = {
   position: number;
   start: string;
   end: string;
+  /** 'brief' = taken when the brief was written; 'first-link' = the 28 days before its first link went live. */
+  basis?: 'brief' | 'first-link';
 };
 
 export type DraftContent = MetaRewriteDraft | OnPageTweakDraft | NewArticleDraft | LinkTargetDraft | null;

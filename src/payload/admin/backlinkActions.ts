@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation';
 import { getPayload } from 'payload';
 import config from '@payload-config';
 
+import { pageTotals, windowBefore } from '@/app/api/cheatcode/lib/link-brief';
+
 /**
  * Server actions behind the Backlinks panel on the SEO opportunities list.
  *
@@ -81,10 +83,25 @@ export async function tickOffLink(formData: FormData): Promise<void> {
       liveAt: liveAt.toISOString(),
     },
   ];
+  // First link live: retake the whole-page baseline for the 28 days before
+  // it, so the outcome is a clean before/after rather than a comparison with
+  // whenever the brief happened to be written (traffic here is seasonal).
+  // On any GSC failure the brief's own baseline stands.
+  let draftContent: Record<string, unknown> | undefined;
+  const draft = doc.draftContent as Record<string, unknown> | null;
+  if (placements.length === 0 && draft && typeof draft.pageUrl === 'string' && liveAt.getTime() <= Date.now()) {
+    try {
+      const range = windowBefore(liveAt);
+      const t = (await pageTotals(range, [draft.pageUrl])).get(draft.pageUrl);
+      if (t) draftContent = { ...draft, baseline: { ...t, basis: 'first-link' } };
+    } catch {
+      /* keep the brief's baseline */
+    }
+  }
   await payload.update({
     collection: 'seo-opportunities',
     id: doc.id,
-    data: { placements: next, status: statusFor(next.length, requested) },
+    data: { placements: next, status: statusFor(next.length, requested), ...(draftContent ? { draftContent } : {}) },
   });
   redirect(back);
 }
