@@ -22,7 +22,7 @@ type Draft = {
   linksRequested?: number;
   targetDa?: number;
   daBand?: { min: number; max: number };
-  anchors?: Array<{ text: string }>;
+  anchors?: Array<{ text: string; kind?: string; share?: number }>;
   anchorPlan?: string[];
 };
 type Placement = { id: string; anchor?: string | null; sourceUrl?: string | null; da?: number | null; liveAt: string };
@@ -65,6 +65,13 @@ const btn: CSSProperties = {
   fontWeight: 600,
   fontSize: 13,
   cursor: 'pointer',
+};
+const label: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--theme-elevation-500)' };
+const KIND_LABEL: Record<string, string> = {
+  exact: 'exact match',
+  partial: 'partial match',
+  branded: 'brand name',
+  url: 'bare URL',
 };
 const linkBtn: CSSProperties = {
   background: 'none',
@@ -196,6 +203,21 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
               </div>
             )}
 
+            {(draft.anchors ?? []).length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ ...muted, marginBottom: 4 }}>Anchor text mix for this page</div>
+                {(draft.anchors ?? []).map((a) => (
+                  <span key={a.text} style={chip}>
+                    &ldquo;{a.text}&rdquo;{' '}
+                    <span style={muted}>
+                      · {KIND_LABEL[a.kind ?? ''] ?? a.kind}
+                      {typeof a.share === 'number' ? ` · ${a.share}%` : ''}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+
             {placements.length > 0 && (
               <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
                 {placements.map((p, i) => (
@@ -225,29 +247,53 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
               </ul>
             )}
 
-            {slots.map((slot) => (
-              <form
-                key={slot}
-                action={tickOffLink}
-                style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}
-              >
-                <input type="hidden" name="id" value={id} />
-                <span style={{ fontSize: 13, minWidth: 52 }}>Link {slot + 1}</span>
-                <input
-                  style={{ ...input, width: 220 }}
-                  name="anchor"
-                  defaultValue={plan[slot % Math.max(1, plan.length)] ?? ''}
-                  placeholder="anchor text"
-                  aria-label="Anchor text"
-                />
-                <input style={{ ...input, width: 240 }} name="sourceUrl" placeholder="page the link is on (optional)" aria-label="Linking page URL" />
-                <input style={{ ...input, width: 70 }} name="da" type="number" min={0} max={100} placeholder="DA" aria-label="DA of linking site" />
-                <input style={{ ...input, width: 140 }} name="liveAt" type="date" defaultValue={today} aria-label="Date live" />
-                <button type="submit" style={btn}>
-                  Tick off
-                </button>
-              </form>
-            ))}
+            {slots.map((slot) => {
+              const planned = plan[slot % Math.max(1, plan.length)] ?? '';
+              const kind = (draft.anchors ?? []).find((a) => a.text === planned)?.kind;
+              return (
+                <form
+                  key={slot}
+                  action={tickOffLink}
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--theme-elevation-100)',
+                  }}
+                >
+                  <input type="hidden" name="id" value={id} />
+                  <div style={{ fontSize: 14, marginBottom: 6 }}>
+                    <strong>Link {slot + 1}</strong> — anchor text:{' '}
+                    {planned ? (
+                      <strong>&ldquo;{planned}&rdquo;</strong>
+                    ) : (
+                      <em>none planned, agency&apos;s choice</em>
+                    )}
+                    {kind ? <span style={muted}> ({KIND_LABEL[kind] ?? kind})</span> : null}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <label style={label}>
+                      Anchor actually used
+                      <input style={{ ...input, width: 240 }} name="anchor" defaultValue={planned} />
+                    </label>
+                    <label style={label}>
+                      Page the link is on (optional)
+                      <input style={{ ...input, width: 240 }} name="sourceUrl" placeholder="https://…" />
+                    </label>
+                    <label style={label}>
+                      DA
+                      <input style={{ ...input, width: 70 }} name="da" type="number" min={0} max={100} />
+                    </label>
+                    <label style={label}>
+                      Live on
+                      <input style={{ ...input, width: 140 }} name="liveAt" type="date" defaultValue={today} />
+                    </label>
+                    <button type="submit" style={btn}>
+                      Tick off
+                    </button>
+                  </div>
+                </form>
+              );
+            })}
           </div>
         );
       })}
