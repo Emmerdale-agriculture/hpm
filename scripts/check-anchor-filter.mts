@@ -35,6 +35,16 @@ const CASES: Array<[string, string[], string, boolean]> = [
   ['/services/paddock-topping', ['paddock topping hampshire', 'paddock topping'], 'paddock topping hampshire', true],
   ['/services/paddock-topping', ['topping paddocks near me', 'paddock topping'], 'topping paddocks near me', false],
   ['/services/harrowing', ['how much does harrowing cost'], 'how much does harrowing cost', false],
+  // Re-review: near-variants (one word added/dropped) can't vouch either
+  ['/services/drainage', ['blocked drain paddock wood', 'blocked drain paddock wood kent'], 'blocked drain paddock wood', false],
+  ['/services/drainage', ['drainage paddock wood', 'drainage company paddock wood'], 'drainage paddock wood', false],
+  // Re-review: no 5-letter look-alikes of free words (real towns)
+  ['/services/drainage', ['chippenham drainage', 'field drainage'], 'chippenham drainage', false],
+  ['/services/drainage', ['hampstead drainage', 'field drainage'], 'hampstead drainage', false],
+  ['/services/hedge-cutting', ['hedgehog care', 'hedge cutting'], 'hedgehog care', false],
+  // Re-review: -ss words and their plurals
+  ['/services/moss-control', ['moss control', 'mosses in paddock'], 'mosses in paddock', true],
+  ['/services/ditching', ['ditches in fields', 'ditch clearance'], 'ditches in fields', true],
 ];
 
 let failed = 0;

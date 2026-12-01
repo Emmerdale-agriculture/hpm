@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Hampshire Paddock Management — Next.js + Payload site",
+  "description": "Hampshire Paddock Management \u2014 Next.js + Payload site",
   "scripts": {
     "dev": "next dev",
     "dev:turbo": "next dev --turbopack",
@@ -19,7 +19,8 @@
     "mirror": "bash scripts/mirror.sh",
     "import-wp": "node scripts/import-from-wp.mjs",
     "analyze": "ANALYZE=true npm run build",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "check:anchors": "tsx scripts/check-anchor-filter.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",
