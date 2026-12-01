@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getPayload } from 'payload';
 import config from '@payload-config';
 
-import { pageTotals, windowBefore } from '@/app/api/cheatcode/lib/link-brief';
+import { earliestLive, pageTotals, windowBefore } from '@/app/api/cheatcode/lib/link-brief';
 
 /**
  * Server actions behind the Backlinks panel on the SEO opportunities list.
@@ -53,6 +53,33 @@ async function loadLinkTarget(payload: Awaited<ReturnType<typeof getPayload>>, i
   return { doc, requested, placements };
 }
 
+/**
+ * Retake the whole-page baseline when the EARLIEST live date changes (first
+ * tick, an earlier-dated link ticked later, or the earliest one undone), so
+ * the "before" window is always the 28 settled days before any link was live
+ * and the outcome is a clean before/after (traffic here is seasonal).
+ * Returns new draftContent, or undefined to leave it alone (no change, no
+ * links left, or GSC failed: the existing baseline stands).
+ */
+async function rebaseline(
+  draftContent: unknown,
+  before: Array<{ liveAt?: string | null }>,
+  after: Array<{ liveAt?: string | null }>,
+): Promise<Record<string, unknown> | undefined> {
+  const draft = draftContent as Record<string, unknown> | null;
+  const was = earliestLive(before);
+  const now = earliestLive(after);
+  if (!draft || typeof draft.pageUrl !== 'string' || !now || now === was) return undefined;
+  const first = new Date(now);
+  if (first.getTime() > Date.now()) return undefined;
+  try {
+    const t = (await pageTotals(windowBefore(first), [draft.pageUrl])).get(draft.pageUrl);
+    return t ? { ...draft, baseline: { ...t, basis: 'first-link' } } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const statusFor = (placed: number, requested: number) => (placed >= requested ? 'completed' : 'approved');
 
 function cleanUrl(raw: FormDataEntryValue | null): string | null {
@@ -83,21 +110,7 @@ export async function tickOffLink(formData: FormData): Promise<void> {
       liveAt: liveAt.toISOString(),
     },
   ];
-  // First link live: retake the whole-page baseline for the 28 days before
-  // it, so the outcome is a clean before/after rather than a comparison with
-  // whenever the brief happened to be written (traffic here is seasonal).
-  // On any GSC failure the brief's own baseline stands.
-  let draftContent: Record<string, unknown> | undefined;
-  const draft = doc.draftContent as Record<string, unknown> | null;
-  if (placements.length === 0 && draft && typeof draft.pageUrl === 'string' && liveAt.getTime() <= Date.now()) {
-    try {
-      const range = windowBefore(liveAt);
-      const t = (await pageTotals(range, [draft.pageUrl])).get(draft.pageUrl);
-      if (t) draftContent = { ...draft, baseline: { ...t, basis: 'first-link' } };
-    } catch {
-      /* keep the brief's baseline */
-    }
-  }
+  const draftContent = await rebaseline(doc.draftContent, placements, next);
   await payload.update({
     collection: 'seo-opportunities',
     id: doc.id,
@@ -113,12 +126,13 @@ export async function undoLink(formData: FormData): Promise<void> {
   const { doc, requested, placements } = await loadLinkTarget(payload, id);
   const next = placements.filter((p) => p.id !== placementId);
   if (next.length !== placements.length) {
+    const draftContent = await rebaseline(doc.draftContent, placements, next);
     await payload.update({
       collection: 'seo-opportunities',
       id: doc.id,
       // Back to in-progress; a later tick re-completes it. decidedAt is left
       // as it was: outcomes for link targets key off liveAt instead.
-      data: { placements: next, status: statusFor(next.length, requested) },
+      data: { placements: next, status: statusFor(next.length, requested), ...(draftContent ? { draftContent } : {}) },
     });
   }
   redirect(back);

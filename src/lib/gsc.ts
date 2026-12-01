@@ -58,6 +58,8 @@ export type GscQueryArgs = {
   endDate: string;
   dimensions?: GscDimension[];
   rowLimit?: number;
+  /** Zero-based offset for paging past rowLimit. */
+  startRow?: number;
   /** Exact-match filters, e.g. [{ dimension: 'query', expression: 'paddock harrowing' }]. */
   filters?: Array<{ dimension: GscDimension; expression: string }>;
 };
@@ -205,6 +207,7 @@ export async function gscQuery(args: GscQueryArgs): Promise<GscRow[]> {
       endDate: args.endDate,
       dimensions: args.dimensions ?? [],
       rowLimit: args.rowLimit ?? 25,
+      ...(args.startRow ? { startRow: args.startRow } : {}),
       ...(args.filters?.length
         ? {
             dimensionFilterGroups: [

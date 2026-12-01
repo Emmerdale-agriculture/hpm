@@ -156,12 +156,20 @@ export async function runLinkBrief(args: {
   };
 }
 
+/** Whole-site GSC totals over a window (no dimensions: one row). */
+export async function siteTotals(range: { start: string; end: string }): Promise<{ clicks: number; impressions: number } | null> {
+  const [r] = await gscQuery({ startDate: range.start, endDate: range.end, rowLimit: 1 });
+  return r && r.impressions > 0 ? { clicks: r.clicks, impressions: r.impressions } : null;
+}
+
 /**
- * Whole-page GSC totals (every query) for these URLs over a window. One
- * page-dimension call for the whole site (~100 pages), filtered here, so a
- * brief or an outcome review costs one request however many pages it has.
- * A page with no row or no impressions is left out of the map: no baseline
- * is better than a zero one (callers fall back to the lead query).
+ * Whole-page GSC totals (every query) for these URLs over a window, plus the
+ * whole site's totals for the same window (for seasonal adjustment). Pages
+ * come from page-dimension calls, paged 1,000 rows at a time until every
+ * wanted URL is found or the rows run out, so this costs 2 requests on a
+ * site this size however many pages are asked for. A page with no row or
+ * no impressions is left out: no baseline is better than a zero one
+ * (callers fall back to the lead query).
  */
 export async function pageTotals(
   range: { start: string; end: string },
@@ -170,28 +178,45 @@ export async function pageTotals(
   const want = new Set(urls);
   const out = new Map<string, PageBaseline>();
   if (want.size === 0) return out;
-  const rows = await gscQuery({ startDate: range.start, endDate: range.end, dimensions: ['page'], rowLimit: 1000 });
-  for (const r of rows) {
-    const url = r.keys?.[0];
-    if (!url || !want.has(url) || !(r.impressions > 0)) continue;
-    out.set(url, {
-      clicks: r.clicks,
-      impressions: r.impressions,
-      position: Math.round(r.position * 10) / 10,
-      start: range.start,
-      end: range.end,
-      basis: 'brief',
-    });
+  const PAGE = 1000;
+  for (let startRow = 0; startRow < 10 * PAGE && out.size < want.size; startRow += PAGE) {
+    const rows = await gscQuery({ startDate: range.start, endDate: range.end, dimensions: ['page'], rowLimit: PAGE, startRow });
+    for (const r of rows) {
+      const url = r.keys?.[0];
+      if (!url || !want.has(url) || !(r.impressions > 0)) continue;
+      out.set(url, {
+        clicks: r.clicks,
+        impressions: r.impressions,
+        position: Math.round(r.position * 10) / 10,
+        start: range.start,
+        end: range.end,
+        basis: 'brief',
+      });
+    }
+    if (rows.length < PAGE) break;
+  }
+  if (out.size) {
+    const site = await siteTotals(range);
+    if (site) for (const b of out.values()) b.site = site;
   }
   return out;
 }
 
-/** The 28 days of GSC data before a date (GSC lags ~1 day; never past yesterday). */
+/** GSC's last ~2 days are partial; windows end no later than this many days ago. */
+const GSC_SETTLED_DAYS = 3;
+
+/** The 28 days of settled GSC data before a date (never later than 3 days ago). */
 export function windowBefore(liveAt: Date): { start: string; end: string } {
-  const yesterday = new Date(Date.now() - 86_400_000);
-  const end = new Date(Math.min(liveAt.getTime() - 86_400_000, yesterday.getTime()));
+  const settled = new Date(Date.now() - GSC_SETTLED_DAYS * 86_400_000);
+  const end = new Date(Math.min(liveAt.getTime() - 86_400_000, settled.getTime()));
   const start = new Date(end.getTime() - 27 * 86_400_000);
   return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
+/** Earliest liveAt among placements (ISO strings), or null. */
+export function earliestLive(placements: Array<{ liveAt?: string | null }>): string | null {
+  const ds = placements.map((p) => p.liveAt).filter((x): x is string => typeof x === 'string').sort();
+  return ds[0] ?? null;
 }
 
 /**

@@ -25,7 +25,7 @@
 
 import { gscQuery } from '@/lib/gsc';
 import type { getPayloadClient } from './persist';
-import { pageTotals } from './link-brief';
+import { pageTotals, siteTotals } from './link-brief';
 import type { AgentRunSummary, GscRowPlus, LinkTargetDraft, OpportunityType, OutcomeCheck, PageBaseline } from './types';
 
 type Payload = Awaited<ReturnType<typeof getPayloadClient>>;
@@ -97,10 +97,12 @@ export async function reviewOutcomes(
       ? (d.draftContent as Partial<LinkTargetDraft>)
       : null;
   let pageNow: Map<string, PageBaseline> | null = null;
+  let siteNow: { clicks: number; impressions: number } | null = null;
   const baselined = res.docs.map(draftOf).filter((x) => x?.baseline && x.pageUrl).map((x) => x!.pageUrl!);
   if (baselined.length) {
     try {
       pageNow = await pageTotals(range, baselined);
+      siteNow = await siteTotals(range).catch(() => null);
     } catch {
       pageNow = null; // can't tell flat from gone — those rows are skipped below
     }
@@ -123,6 +125,7 @@ export async function reviewOutcomes(
       const b = draft.baseline;
       const before = { impressions: b.impressions, clicks: b.clicks, position: b.position };
       const nowM = now ? { impressions: now.impressions, clicks: now.clicks, position: now.position } : null;
+      const siteFactor = b.site && siteNow && b.site.impressions > 0 ? siteNow.impressions / b.site.impressions : undefined;
       out.push({
         id: Number(d.id),
         query: `${String(d.query).replace(/^links → /, '')} (whole page, all searches)`,
@@ -131,9 +134,10 @@ export async function reviewOutcomes(
         weekIdentified: String(d.weekIdentified),
         before,
         now: nowM,
-        verdict: wholePageVerdict(before, nowM),
+        verdict: wholePageVerdict(before, nowM, b.site && siteNow ? { before: b.site, now: siteNow } : undefined),
         linksLive: d.linksLive ?? 0,
         wholePage: true,
+        ...(siteFactor !== undefined ? { siteFactor: Math.round(siteFactor * 100) / 100 } : {}),
       });
       continue;
     }
@@ -231,17 +235,27 @@ export async function linksInProgress(payload: Payload): Promise<NonNullable<Age
  * (rankings and clicks up, average position "worse"), so traffic leads:
  * clicks first, then impressions; position only counts when impressions
  * held roughly steady (within a third), i.e. the same searches moved.
+ *
+ * Seasonal adjustment: with site totals for both windows, the baseline's
+ * clicks and impressions are scaled by the site's own change first, so the
+ * page is judged against what it would have done if it had simply moved with
+ * the site (winter drop, spring rise). Without them, raw numbers are used.
  */
 export function wholePageVerdict(
   before: { impressions: number; clicks: number; position: number },
   now: { impressions: number; clicks: number; position: number } | null,
+  site?: { before: { clicks: number; impressions: number }; now: { clicks: number; impressions: number } },
 ): OutcomeCheck['verdict'] {
   if (!now) return 'gone';
-  const clicksUp = now.clicks >= before.clicks + 3 && now.clicks >= before.clicks * 1.3;
-  const clicksDown = before.clicks >= 5 && now.clicks <= before.clicks * 0.7;
+  const fClicks = site && site.before.clicks > 0 ? site.now.clicks / site.before.clicks : 1;
+  const fImp = site && site.before.impressions > 0 ? site.now.impressions / site.before.impressions : 1;
+  const expClicks = before.clicks * fClicks;
+  const expImp = before.impressions * fImp;
+  const clicksUp = now.clicks >= expClicks + 3 && now.clicks >= expClicks * 1.3;
+  const clicksDown = expClicks >= 5 && now.clicks <= expClicks * 0.7;
   if (clicksUp && !clicksDown) return 'improved';
   if (clicksDown) return 'worse';
-  const impRatio = before.impressions > 0 ? now.impressions / before.impressions : 1;
+  const impRatio = expImp > 0 ? now.impressions / expImp : 1;
   if (impRatio >= 1.5) return 'improved';
   if (impRatio <= 0.67) return 'worse';
   const moved = before.position - now.position;

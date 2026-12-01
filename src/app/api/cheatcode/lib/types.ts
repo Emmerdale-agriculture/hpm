@@ -127,6 +127,12 @@ export type PageBaseline = {
   end: string;
   /** 'brief' = taken when the brief was written; 'first-link' = the 28 days before its first link went live. */
   basis?: 'brief' | 'first-link';
+  /**
+   * Whole-site totals over the same window. Outcomes scale the page's
+   * baseline by the site's own change, so seasonal swings (traffic here
+   * drops hard Nov–Apr) don't read as the links working or failing.
+   */
+  site?: { clicks: number; impressions: number };
 };
 
 export type DraftContent = MetaRewriteDraft | OnPageTweakDraft | NewArticleDraft | LinkTargetDraft | null;
@@ -240,6 +246,8 @@ export type OutcomeCheck = {
   linksLive?: number;
   /** link_target only: true when judged on whole-page totals (baseline), not one query. */
   wholePage?: boolean;
+  /** Whole-page only: site-wide impressions now ÷ baseline window (the seasonal adjustment applied). */
+  siteFactor?: number;
 };
 
 /** ISO-week label, e.g. "2026-W17". UTC week, ISO 8601. */

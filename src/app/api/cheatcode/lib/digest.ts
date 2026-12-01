@@ -259,7 +259,7 @@ const VERDICT_LABEL: Record<OutcomeCheck['verdict'], string> = {
 };
 
 const OUTCOME_CAVEAT =
-  'Compared with the metrics when each was raised, 6–26 weeks ago. Position is the fair signal; clicks and impressions also move with the season. Backlink targets marked "whole page" are judged on all the page\'s searches together (clicks and impressions first, as average position dilutes when new searches arrive), against the 28 days before their first link went live.';
+  'Compared with the metrics when each was raised, 6–26 weeks ago. Position is the fair signal; clicks and impressions also move with the season. Backlink targets marked "whole page" are judged on all the page\'s searches together (clicks and impressions first, as average position dilutes when new searches arrive), against the 28 days before their first link went live, scaled by the whole site\'s change over the same windows so seasonal swings cancel out.';
 
 function fmtBaseline(b: NonNullable<LinkTargetOpportunity['draftContent']['baseline']>): string {
   return `${b.clicks} clicks · ${b.impressions} impressions · avg pos ${b.position.toFixed(1)}, all searches, ${b.start} → ${b.end}`;
@@ -269,11 +269,12 @@ function fmtOutcome(o: OutcomeCheck): { before: string; now: string } {
   const before = `pos ${o.before.position.toFixed(1)} · ${o.before.clicks}c/${o.before.impressions}i`;
   const now = o.now ? `pos ${o.now.position.toFixed(1)} · ${o.now.clicks}c/${o.now.impressions}i` : '—';
   // Backlink targets: say how many links the verdict is for, and since when.
+  const season = o.siteFactor !== undefined ? ` · site ×${o.siteFactor.toFixed(2)} (seasonal adjustment)` : '';
   const links =
     o.type === 'link_target' && o.linksLive !== undefined
       ? ` · ${o.linksLive} link${o.linksLive === 1 ? '' : 's'} live, last ${o.decidedAt.slice(0, 10)}`
       : '';
-  return { before, now: now + links };
+  return { before, now: now + links + season };
 }
 
 function outcomesSection(outcomes: OutcomeCheck[]): string {
