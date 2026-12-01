@@ -16,6 +16,10 @@ export const SeoOpportunities: CollectionConfig = {
     useAsTitle: 'query',
     defaultColumns: ['query', 'type', 'status', 'weekIdentified', 'metrics.impressions', 'metrics.position'],
     group: 'Cheatcode',
+    components: {
+      // Where to send the agency's links + per-link tick-off.
+      beforeList: ['@/payload/admin/BacklinksPanel#BacklinksPanel'],
+    },
     description:
       'Weekly opportunities surfaced by the agent. Review pending rows and apply the suggested changes by hand.',
   },
@@ -142,6 +146,22 @@ export const SeoOpportunities: CollectionConfig = {
         readOnly: true,
         position: 'sidebar',
       },
+    },
+    {
+      name: 'placements',
+      type: 'array',
+      labels: { singular: 'Link placed', plural: 'Links placed' },
+      admin: {
+        condition: (data) => data?.type === 'link_target',
+        description:
+          'link_target only: one row per backlink the agency has put live. Ticked off from the Backlinks panel above the list. Cheatcode re-measures the page 6–26 weeks after the latest liveAt.',
+      },
+      fields: [
+        { name: 'anchor', type: 'text', admin: { description: 'Anchor text actually used.' } },
+        { name: 'sourceUrl', type: 'text', admin: { description: 'The page the link sits on.' } },
+        { name: 'da', type: 'number', admin: { description: 'DA of the linking site, as the agency reported it.' } },
+        { name: 'liveAt', type: 'date', required: true },
+      ],
     },
     { name: 'notes', type: 'textarea' },
     {

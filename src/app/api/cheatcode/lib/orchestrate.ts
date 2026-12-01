@@ -25,7 +25,7 @@ import {
   resolveTargetPage,
 } from './persist';
 import { fetchPageContext, type PageContext } from './page-context';
-import { reviewOutcomes } from './outcomes';
+import { linksInProgress as readLinksInProgress, reviewOutcomes } from './outcomes';
 import { readLinkSettings, runLinkBrief } from './link-brief';
 import { articleScore, groupByQuery, isCompetitorQuery, triageRow } from './triage';
 import {
@@ -491,6 +491,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentRunSummary> {
   } catch (err) {
     errors.push(`Outcome review failed: ${err instanceof Error ? err.message : String(err)}`);
   }
+  let linksInProgress: AgentRunSummary['linksInProgress'] = [];
+  try {
+    linksInProgress = await readLinksInProgress(payload);
+  } catch (err) {
+    errors.push(`Backlink progress read failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   const finishedAt = new Date();
 
@@ -548,6 +554,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentRunSummary> {
     opportunities,
     heldBack,
     outcomes,
+    linksInProgress,
     errors,
   };
 }

@@ -83,11 +83,17 @@ export function composeDigest(args: DigestArgs): { subject: string; html: string
         .map((p) => `${p.path} (${Math.round(p.engagementRate * 100)}% of ${p.sessions} sessions)`)
         .join(', ')}.`
     : '';
+  const inProgress = summary.linksInProgress ?? [];
+  const inProgressLine = inProgress.length
+    ? `Backlinks still being placed (tick each one off in the Backlinks panel when the agency reports it live): ${inProgress
+        .map((l) => `${l.path} ${l.placed}/${l.requested} (#${l.id}, ${l.weekIdentified})`)
+        .join(', ')}.`
+    : '';
   const held = summary.heldBack ?? [];
   const heldLine = held.length
     ? `Held back (raised or resolved in the last 120 days, no new draft): ${held.map((h) => `${h.query} (#${h.priorId})`).join(', ')}.`
     : '';
-  const text = `${summaryLine}\n\n${sections}${coveredLine ? `\n\n${coveredLine}` : ''}${fixFirstLine ? `\n\n${fixFirstLine}` : ''}${heldLine ? `\n\n${heldLine}` : ''}${outcomesText}${errorsBlock}\n\nReview pending opportunities: ${adminUrl}\n\nAgent run at ${summary.finishedAt}, week ${summary.weekIdentified}, GSC data covers ${summary.gscRange.start} to ${summary.gscRange.end}.`;
+  const text = `${summaryLine}\n\n${sections}${coveredLine ? `\n\n${coveredLine}` : ''}${fixFirstLine ? `\n\n${fixFirstLine}` : ''}${inProgressLine ? `\n\n${inProgressLine}` : ''}${heldLine ? `\n\n${heldLine}` : ''}${outcomesText}${errorsBlock}\n\nReview pending opportunities: ${adminUrl}\n\nAgent run at ${summary.finishedAt}, week ${summary.weekIdentified}, GSC data covers ${summary.gscRange.start} to ${summary.gscRange.end}.`;
 
   const html = renderHtml({
     subject,
@@ -99,6 +105,7 @@ export function composeDigest(args: DigestArgs): { subject: string; html: string
       linkTable(summary),
       coveredLine ? `<p style="margin:16px 0 0;color:#666;font-size:13px;">${escapeHtml(coveredLine)}</p>` : null,
       fixFirstLine ? `<p style="margin:12px 0 0;color:#a35b00;font-size:13px;">${escapeHtml(fixFirstLine)}</p>` : null,
+      inProgressLine ? `<p style="margin:12px 0 0;color:#666;font-size:13px;">${escapeHtml(inProgressLine)}</p>` : null,
       heldLine ? `<p style="margin:24px 0 0;color:#666;font-size:13px;">${escapeHtml(heldLine)}</p>` : null,
       outcomesTable(summary.outcomes ?? []),
     ].filter(Boolean) as string[],
@@ -255,7 +262,12 @@ const OUTCOME_CAVEAT =
 function fmtOutcome(o: OutcomeCheck): { before: string; now: string } {
   const before = `pos ${o.before.position.toFixed(1)} · ${o.before.clicks}c/${o.before.impressions}i`;
   const now = o.now ? `pos ${o.now.position.toFixed(1)} · ${o.now.clicks}c/${o.now.impressions}i` : '—';
-  return { before, now };
+  // Backlink targets: say how many links the verdict is for, and since when.
+  const links =
+    o.type === 'link_target' && o.linksLive !== undefined
+      ? ` · ${o.linksLive} link${o.linksLive === 1 ? '' : 's'} live, last ${o.decidedAt.slice(0, 10)}`
+      : '';
+  return { before, now: now + links };
 }
 
 function outcomesSection(outcomes: OutcomeCheck[]): string {

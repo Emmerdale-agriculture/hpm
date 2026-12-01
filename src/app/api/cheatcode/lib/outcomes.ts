@@ -16,11 +16,16 @@
  *     exact-match filter before being called "gone".
  *   - Recrawl lag: this site's pages can wait months for a recrawl, so a
  *     change under ~6 weeks old isn't judged at all.
+ *   - Backlink targets are dated by their links, not by a status click: the
+ *     clock starts at the latest placement's liveAt (ticked off in the
+ *     Backlinks panel). A brief with some links live is judged too, so a
+ *     half-delivered brief still gets a verdict. Old briefs with no
+ *     placements fall back to decidedAt.
  */
 
 import { gscQuery } from '@/lib/gsc';
 import type { getPayloadClient } from './persist';
-import type { GscRowPlus, OpportunityType, OutcomeCheck } from './types';
+import type { AgentRunSummary, GscRowPlus, OpportunityType, OutcomeCheck } from './types';
 
 type Payload = Awaited<ReturnType<typeof getPayloadClient>>;
 
@@ -35,19 +40,52 @@ export async function reviewOutcomes(
   range: { start: string; end: string },
 ): Promise<OutcomeCheck[]> {
   const now = Date.now();
-  const res = await payload.find({
-    collection: 'seo-opportunities',
-    where: {
-      and: [
-        { status: { equals: 'completed' } },
-        { decidedAt: { greater_than: new Date(now - MAX_AGE_DAYS * 86_400_000).toISOString() } },
-        { decidedAt: { less_than: new Date(now - MIN_AGE_DAYS * 86_400_000).toISOString() } },
-      ],
-    },
-    sort: '-decidedAt',
-    limit: 200,
-    depth: 0,
-  });
+  const lo = now - MAX_AGE_DAYS * 86_400_000;
+  const hi = now - MIN_AGE_DAYS * 86_400_000;
+  const [queryRes, linkRes] = await Promise.all([
+    payload.find({
+      collection: 'seo-opportunities',
+      where: {
+        and: [
+          { status: { equals: 'completed' } },
+          { type: { not_equals: 'link_target' } },
+          { decidedAt: { greater_than: new Date(lo).toISOString() } },
+          { decidedAt: { less_than: new Date(hi).toISOString() } },
+        ],
+      },
+      sort: '-decidedAt',
+      limit: 200,
+      depth: 0,
+    }),
+    payload.find({
+      collection: 'seo-opportunities',
+      where: {
+        and: [
+          { type: { equals: 'link_target' } },
+          { status: { in: ['approved', 'completed'] } },
+          // Links can land months after the brief; a year covers the window.
+          { createdAt: { greater_than: new Date(lo - 183 * 86_400_000).toISOString() } },
+        ],
+      },
+      limit: 200,
+      depth: 0,
+    }),
+  ]);
+  const linkDocs = linkRes.docs
+    .map((d) => {
+      const placements = ((d as { placements?: Array<{ liveAt?: string | null }> }).placements ?? []).filter(
+        (p): p is { liveAt: string } => typeof p.liveAt === 'string',
+      );
+      const latest = placements.map((p) => p.liveAt).sort().pop();
+      const at = latest ?? (d.status === 'completed' && d.decidedAt ? String(d.decidedAt) : null);
+      return { ...d, decidedAt: at, linksLive: placements.length };
+    })
+    .filter((d) => d.decidedAt && Date.parse(d.decidedAt) > lo && Date.parse(d.decidedAt) < hi);
+  const res = {
+    docs: [...queryRes.docs.map((d) => ({ ...d, linksLive: undefined as number | undefined })), ...linkDocs].sort((a, b) =>
+      String(b.decidedAt).localeCompare(String(a.decidedAt)),
+    ),
+  };
 
   const current = new Map(grouped.map((r) => [r.query, r]));
   const seen = new Set<string>();
@@ -106,11 +144,39 @@ export async function reviewOutcomes(
       before,
       now: nowM,
       verdict: verdictFor(before, nowM),
+      ...(d.type === 'link_target' ? { linksLive: d.linksLive ?? 0 } : {}),
     });
   }
   // Worst first: those are the ones that need a different approach.
   const order = { worse: 0, gone: 1, flat: 2, improved: 3 } as const;
   return out.sort((a, b) => order[a.verdict] - order[b.verdict]);
+}
+
+/** Open backlink briefs with their tick-off progress, oldest first. */
+export async function linksInProgress(payload: Payload): Promise<NonNullable<AgentRunSummary['linksInProgress']>> {
+  const res = await payload.find({
+    collection: 'seo-opportunities',
+    where: { and: [{ type: { equals: 'link_target' } }, { status: { in: ['pending', 'approved'] } }] },
+    sort: 'createdAt',
+    limit: 50,
+    depth: 0,
+  });
+  return res.docs.map((d) => {
+    const draft = (d.draftContent ?? {}) as { pageUrl?: string; linksRequested?: number };
+    let path = String(d.query).replace(/^links → /, '');
+    try {
+      if (draft.pageUrl) path = new URL(draft.pageUrl).pathname;
+    } catch {
+      /* keep */
+    }
+    return {
+      id: Number(d.id),
+      path,
+      placed: ((d as { placements?: unknown[] }).placements ?? []).length,
+      requested: Math.max(1, Number(draft.linksRequested ?? 1)),
+      weekIdentified: String(d.weekIdentified),
+    };
+  });
 }
 
 export function verdictFor(

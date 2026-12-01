@@ -203,6 +203,8 @@ export type AgentRunSummary = {
   heldBack: Array<{ query: string; type: OpportunityType; priorId: number }>;
   /** Completed opportunities 6–26 weeks old, re-measured against this run's GSC pull. */
   outcomes: OutcomeCheck[];
+  /** Open backlink briefs and how many of their links are ticked off (Backlinks panel). */
+  linksInProgress?: Array<{ id: number; path: string; placed: number; requested: number; weekIdentified: string }>;
   errors: string[];
 };
 
@@ -216,6 +218,8 @@ export type OutcomeCheck = {
   /** null = the query had no impressions in this run's window. */
   now: { impressions: number; clicks: number; position: number; page?: string } | null;
   verdict: 'improved' | 'flat' | 'worse' | 'gone';
+  /** link_target only: placements ticked off; decidedAt is then the latest one's liveAt. */
+  linksLive?: number;
 };
 
 /** ISO-week label, e.g. "2026-W17". UTC week, ISO 8601. */

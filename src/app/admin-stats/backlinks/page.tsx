@@ -294,8 +294,9 @@ export default async function BacklinksPage({
           </div>
         )}
         <p className={styles.tableNote}>
-          Mark a target <em>completed</em> once the agency&apos;s link is live; the monthly digest then re-measures that
-          page 6–26 weeks later. A campaign created here covers the month: the 1st-of-month run won&apos;t add a second
+          Tick each link off in the{' '}
+          <Link href="/admin/collections/seo-opportunities">Backlinks panel</Link> as the agency reports it live; the
+          monthly digest then re-measures that page 6–26 weeks after the latest one. A campaign created here covers the month: the 1st-of-month run won&apos;t add a second
           brief within 25 days of it.
         </p>
       </section>
