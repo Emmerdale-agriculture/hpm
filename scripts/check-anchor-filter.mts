@@ -1,0 +1,53 @@
+/**
+ * scripts/check-anchor-filter.mts — table-driven check for Cheatcode's
+ * backlink anchor filter (usableAnchor / anchorsFor in
+ * src/app/api/cheatcode/lib/link-targets.ts). No test runner in this repo,
+ * so: node_modules/.bin/tsx scripts/check-anchor-filter.mts  → exits 1 on failure.
+ */
+import { anchorsFor, usableAnchor } from '../src/app/api/cheatcode/lib/link-targets';
+
+const mk = (path: string, qs: string[]) => ({
+  page: `https://hampshirepaddockmanagement.com${path}`, path, key: '', impressions: 0, clicks: 0, position: 8, score: 0, analytics: null,
+  queries: qs.map((query) => ({ query, impressions: 10, clicks: 0, position: 8 })),
+});
+
+// [path, page queries, query under test, expected usable?]
+const CASES: Array<[string, string[], string, boolean]> = [
+  // Real W49 briefs
+  ['/notes/recognise-signs-your-paddock-needs-harrowing', ['harrowing is harming this ground', 'harrowing grass'], 'harrowing is harming this ground', false],
+  ['/notes/recognise-signs-your-paddock-needs-harrowing', ['harrowing grass', 'grass harrowing'], 'harrowing grass', true],
+  ['/notes/recognise-signs-your-paddock-needs-harrowing', ['what is harrowing', 'harrowing grass'], 'what is harrowing', false],
+  ['/notes/spotting-and-fixing-paddock-drainage-issues', ['blocked drain paddock wood', 'paddock drainage'], 'blocked drain paddock wood', false],
+  ['/notes/spotting-and-fixing-paddock-drainage-issues', ['blocked drain paddock wood', 'paddock drainage'], 'paddock drainage', true],
+  ['/notes/land-drainage-do-your-fields-just-turn-into-swamps-after-a-bit-of-rain', ['mole plough pipe laying', 'pipe laying mole plough'], 'mole plough pipe laying', true],
+  // Review findings: a variant must not vouch for itself
+  ['/services/drainage', ['blocked drain paddock wood', 'blocked drains paddock wood', 'field drainage'], 'blocked drain paddock wood', false],
+  ['/services/drainage', ['blocked drain paddock wood', 'blocked drains paddock wood', 'field drainage'], 'field drainage', true],
+  // Core topic words need no corroboration; homepage has no slug support
+  ['/services/harrowing', ['paddock harrowing', 'harrowing services'], 'paddock harrowing', true],
+  ['/services/paddock-topping', ['paddock topping', 'grass cutting'], 'paddock topping', true],
+  ['/', ['paddock management', 'paddock maintenance'], 'paddock management', true],
+  // Short-word plurals / -ing forms
+  ['/services/mole-ploughing', ['moles in paddock', 'mole ploughing'], 'moles in paddock', true],
+  ['/services/weed-control', ['weeds in paddocks', 'paddock weed control'], 'weeds in paddocks', true],
+  ['/services/mowing', ['field mowing', 'mow paddock'], 'mow paddock', true],
+  // Service area + commercial modifiers are free; "near me" isn't link text
+  ['/services/paddock-topping', ['paddock topping hampshire', 'paddock topping'], 'paddock topping hampshire', true],
+  ['/services/paddock-topping', ['topping paddocks near me', 'paddock topping'], 'topping paddocks near me', false],
+  ['/services/harrowing', ['how much does harrowing cost'], 'how much does harrowing cost', false],
+];
+
+let failed = 0;
+for (const [path, qs, q, want] of CASES) {
+  const got = usableAnchor(q, mk(path, qs));
+  if (got !== want) { failed++; console.log(`✗ ${path} "${q}": got ${got}, want ${want}`); }
+}
+// Mix-level: plural/filler variants dedupe; no usable phrase → brand + URL only.
+const mix = anchorsFor(mk('/notes/recognise-signs-your-paddock-needs-harrowing', ['harrowing grass', 'harrowing a field', 'harrowing fields', 'harrowing field']));
+const kw = mix.filter((a) => a.kind === 'exact' || a.kind === 'partial').map((a) => a.text);
+if (JSON.stringify(kw) !== JSON.stringify(['harrowing grass', 'harrowing a field'])) { failed++; console.log('✗ dedupe:', kw); }
+const none = anchorsFor(mk('/services/harrowing', ['how much does harrowing cost']));
+if (none.some((a) => a.kind === 'exact' || a.kind === 'partial') || none.reduce((s, a) => s + a.share, 0) !== 100) { failed++; console.log('✗ fallback:', none); }
+
+console.log(failed ? `${failed} failed` : `all ${CASES.length + 2} checks passed`);
+process.exit(failed ? 1 : 0);

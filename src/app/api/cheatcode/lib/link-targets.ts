@@ -214,13 +214,45 @@ const FILLER_WORDS = new Set(['a', 'an', 'the', 'to', 'for', 'of', 'in', 'on', '
  */
 const FREE_WORDS = new Set([
   'hampshire', 'wiltshire', 'berkshire', 'sussex', 'dorset', 'surrey',
+  // The business's own subject: never a stray word on this site.
+  'paddock', 'paddocks', 'field', 'fields', 'grass', 'grassland', 'pasture', 'pastures', 'land', 'grazing',
+  'horse', 'horses', 'equestrian', 'equine', 'management', 'maintenance', 'care',
+  // Service vocabulary (stems match plurals/-ing forms). NOT 'wood': the wood
+  // chipping page gets it from its slug, and elsewhere it's usually a place
+  // (Paddock Wood, Kent).
+  'mole', 'plough', 'ploughing', 'pipe', 'laying', 'drain', 'drainage', 'ditch', 'harrow', 'harrowing', 'topping',
+  'flail', 'flailing', 'mow', 'mowing', 'rotavate', 'rotavating', 'rotovating', 'seed', 'seeding', 'overseeding',
+  'weed', 'weeds', 'spray', 'spraying', 'fertiliser', 'lime', 'rolling', 'stone', 'burying', 'hedge', 'cutting',
+  'chipping', 'clearance', 'manure', 'sweeping',
   'service', 'services', 'contractor', 'contractors', 'company', 'companies', 'hire', 'cost', 'costs', 'price', 'prices',
 ]);
 const MAX_ANCHOR_WORDS = 5;
 
-/** Crude stem: "drainage"→"drain", "harrowing"→"harro". Enough to match a word to its slug/query siblings. */
-const stem = (w: string) => w.slice(0, 5);
+
+/**
+ * Light stem: drop -ing/-age/-ed/-s, then keep 5 letters. "drainage"→"drain",
+ * "moles"→"mole", "mowing"→"mow", "harrowing"→"harro". Enough to match a word
+ * to its slug/query siblings; not a linguistic stemmer.
+ */
+const stem = (w: string) => {
+  let x = w;
+  for (const suf of ['ing', 'age', 'ed', 's']) {
+    if (x.length > suf.length + 2 && x.endsWith(suf)) {
+      x = x.slice(0, -suf.length);
+      break;
+    }
+  }
+  return x.slice(0, 5);
+};
+const FREE_STEMS = new Set([...FREE_WORDS].map(stem));
 const words = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+/** Order-, plural- and filler-insensitive identity: variants of one phrase share it. */
+const bagOf = (t: string) =>
+  words(t)
+    .filter((w) => !FILLER_WORDS.has(w))
+    .map(stem)
+    .sort()
+    .join(' ');
 
 /**
  * Can this search phrase be link text? Rejects sentence-like phrases, long
@@ -235,18 +267,22 @@ export function usableAnchor(query: string, c: Pick<LinkCandidate, 'path' | 'que
   if (ws.length === 0 || ws.length > MAX_ANCHOR_WORDS) return false;
   if (ws.some((w) => SENTENCE_WORDS.has(w))) return false;
   const support = new Set<string>(words(c.path.replace(/[-/]/g, ' ')).map(stem));
+  const self = bagOf(query);
   for (const q of c.queries) {
-    if (q.query === query) continue;
+    // A variant of the phrase itself ("blocked drains paddock wood") can't vouch for it.
+    if (bagOf(q.query) === self) continue;
     for (const w of words(q.query)) support.add(stem(w));
   }
-  return ws.every((w) => FILLER_WORDS.has(w) || FREE_WORDS.has(w) || support.has(stem(w)));
+  return ws.every((w) => FILLER_WORDS.has(w) || FREE_STEMS.has(stem(w)) || support.has(stem(w)));
 }
 
 /**
  * Anchor mix. Mostly branded/URL so the profile stays natural; one exact
  * match on the best usable query and partials on the next ones. Shares are
  * percentages of this page's links and sum to 100. When no query is usable
- * as link text, the mix is branded + URL only.
+ * as link text, the mix is branded + URL only (the Backlinks panel says so).
+ * leadQuery stays the page's top query regardless: it's what outcomes
+ * measure, not necessarily the anchor.
  */
 export function anchorsFor(c: LinkCandidate): LinkTargetDraft['anchors'] {
   const usable = c.queries.map((q) => q.query).filter((q) => usableAnchor(q, c));
@@ -254,12 +290,7 @@ export function anchorsFor(c: LinkCandidate): LinkTargetDraft['anchors'] {
   // Skip variants of an anchor already used: word order ("pipe laying mole
   // plough" vs "mole plough pipe laying"), plurals and filler ("harrowing a
   // field" vs "harrowing fields") — the same anchor to Google.
-  const bag = (t: string) =>
-    words(t)
-      .filter((w) => !FILLER_WORDS.has(w))
-      .map(stem)
-      .sort()
-      .join(' ');
+  const bag = bagOf;
   const seen = new Set(lead ? [bag(lead)] : []);
   const partials: string[] = [];
   for (const q of usable.slice(1)) {

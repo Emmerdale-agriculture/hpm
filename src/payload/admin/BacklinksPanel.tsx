@@ -205,7 +205,12 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
 
             {(draft.anchors ?? []).length > 0 && (
               <div style={{ marginTop: 10 }}>
-                <div style={{ ...muted, marginBottom: 4 }}>Anchor text mix for this page</div>
+                <div style={{ ...muted, marginBottom: 4 }}>
+                  Anchor text mix for this page
+                  {!(draft.anchors ?? []).some((a) => a.kind === 'exact' || a.kind === 'partial')
+                    ? ' (none of its search phrases reads as link text, so brand name and URL only)'
+                    : ''}
+                </div>
                 {(draft.anchors ?? []).map((a) => (
                   <span key={a.text} style={chip}>
                     &ldquo;{a.text}&rdquo;{' '}
