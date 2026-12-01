@@ -198,22 +198,75 @@ export function allocateLinks(scores: number[], total: number): number[] {
 }
 
 /**
+ * Words that make a search phrase read as a sentence or question rather than
+ * link text ("harrowing is harming this ground", "what is harrowing"). A
+ * link with that anchor looks unnatural on the linking page.
+ */
+const SENTENCE_WORDS = new Set([
+  'is', 'are', 'was', 'were', 'be', 'this', 'that', 'these', 'those', 'my', 'your', 'our', 'i', 'we', 'you', 'it', 'me',
+  'do', 'does', 'did', 'can', 'should', 'will', 'would', 'why', 'how', 'what', 'when', 'where', 'who', 'which',
+]);
+/** Filler that carries no topic, so it never needs corroborating. */
+const FILLER_WORDS = new Set(['a', 'an', 'the', 'to', 'for', 'of', 'in', 'on', 'and', 'or', 'with', 'near', 'uk']);
+/**
+ * Words allowed in an anchor without corroboration: the service area and
+ * generic commercial modifiers ("… contractors", "… services").
+ */
+const FREE_WORDS = new Set([
+  'hampshire', 'wiltshire', 'berkshire', 'sussex', 'dorset', 'surrey',
+  'service', 'services', 'contractor', 'contractors', 'company', 'companies', 'hire', 'cost', 'costs', 'price', 'prices',
+]);
+const MAX_ANCHOR_WORDS = 5;
+
+/** Crude stem: "drainage"→"drain", "harrowing"→"harro". Enough to match a word to its slug/query siblings. */
+const stem = (w: string) => w.slice(0, 5);
+const words = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/**
+ * Can this search phrase be link text? Rejects sentence-like phrases, long
+ * ones, and any with a topic word nothing else about the page backs up — the
+ * page's slug or another of its queries. That last rule is what catches
+ * "blocked drain paddock wood": "wood" is Paddock Wood, a town in Kent, and
+ * appears nowhere else on a drainage page. Rejected phrases still count
+ * for targeting; they just aren't used as anchors.
+ */
+export function usableAnchor(query: string, c: Pick<LinkCandidate, 'path' | 'queries'>): boolean {
+  const ws = words(query);
+  if (ws.length === 0 || ws.length > MAX_ANCHOR_WORDS) return false;
+  if (ws.some((w) => SENTENCE_WORDS.has(w))) return false;
+  const support = new Set<string>(words(c.path.replace(/[-/]/g, ' ')).map(stem));
+  for (const q of c.queries) {
+    if (q.query === query) continue;
+    for (const w of words(q.query)) support.add(stem(w));
+  }
+  return ws.every((w) => FILLER_WORDS.has(w) || FREE_WORDS.has(w) || support.has(stem(w)));
+}
+
+/**
  * Anchor mix. Mostly branded/URL so the profile stays natural; one exact
- * match on the lead query and partials on the next queries. Shares are
- * percentages of this page's links and sum to 100.
+ * match on the best usable query and partials on the next ones. Shares are
+ * percentages of this page's links and sum to 100. When no query is usable
+ * as link text, the mix is branded + URL only.
  */
 export function anchorsFor(c: LinkCandidate): LinkTargetDraft['anchors'] {
-  const lead = c.queries[0]?.query;
-  // Skip word-order variants of an anchor already used ("pipe laying mole
-  // plough" vs "mole plough pipe laying") — same anchor to Google.
-  const bag = (t: string) => t.toLowerCase().split(/\s+/).sort().join(' ');
+  const usable = c.queries.map((q) => q.query).filter((q) => usableAnchor(q, c));
+  const lead = usable[0];
+  // Skip variants of an anchor already used: word order ("pipe laying mole
+  // plough" vs "mole plough pipe laying"), plurals and filler ("harrowing a
+  // field" vs "harrowing fields") — the same anchor to Google.
+  const bag = (t: string) =>
+    words(t)
+      .filter((w) => !FILLER_WORDS.has(w))
+      .map(stem)
+      .sort()
+      .join(' ');
   const seen = new Set(lead ? [bag(lead)] : []);
   const partials: string[] = [];
-  for (const q of c.queries.slice(1)) {
+  for (const q of usable.slice(1)) {
     if (partials.length >= 2) break;
-    if (seen.has(bag(q.query))) continue;
-    seen.add(bag(q.query));
-    partials.push(q.query);
+    if (seen.has(bag(q))) continue;
+    seen.add(bag(q));
+    partials.push(q);
   }
   const anchors: LinkTargetDraft['anchors'] = [];
   if (lead) anchors.push({ text: lead, kind: 'exact', share: 20 });
