@@ -32,6 +32,7 @@ import {
   type LinkTargetDraft,
   type LinkTargetOpportunity,
   type PageAnalytics,
+  type PageBaseline,
 } from './types';
 
 type Payload = Awaited<ReturnType<typeof getPayloadClient>>;
@@ -70,6 +71,8 @@ export async function runLinkBrief(args: {
   errors: string[];
   /** Note stored on each persisted row (e.g. who/what created the campaign). */
   notes?: string;
+  /** The GSC window `grouped` came from; whole-page baselines use the same one. */
+  gscRange: { start: string; end: string };
 }): Promise<LinkBriefResult> {
   const { payload, settings, weekIdentified, errors } = args;
   const heldBack: AgentRunSummary['heldBack'] = [];
@@ -116,6 +119,20 @@ export async function runLinkBrief(args: {
     .map((c, i) => ({ c, draft: buildLinkDraft(c, alloc[i], settings) }))
     .filter((x) => x.draft.linksRequested > 0);
 
+  // Whole-page baseline for each chosen page (every query, not just the
+  // qualifying ones), so outcomes can judge the page holistically.
+  if (drafts.length) {
+    try {
+      const totals = await pageTotals(args.gscRange, drafts.map((d) => d.draft.pageUrl));
+      for (const { draft } of drafts) {
+        const t = totals.get(draft.pageUrl);
+        if (t) draft.baseline = t;
+      }
+    } catch (err) {
+      errors.push(`Page baseline fetch failed (outcomes will fall back to the lead query): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   for (const { c, draft } of drafts) {
     const opp = linkOpportunity(c, draft, weekIdentified, args.existing);
     opportunities.push(opp);
@@ -137,6 +154,31 @@ export async function runLinkBrief(args: {
       fixFirst,
     },
   };
+}
+
+/** Whole-page GSC totals for these URLs over a window, one call per page. */
+export async function pageTotals(
+  range: { start: string; end: string },
+  urls: string[],
+): Promise<Map<string, PageBaseline>> {
+  const out = new Map<string, PageBaseline>();
+  for (const url of urls) {
+    const [r] = await gscQuery({
+      startDate: range.start,
+      endDate: range.end,
+      dimensions: ['page'],
+      filters: [{ dimension: 'page', expression: url }],
+      rowLimit: 1,
+    });
+    out.set(url, {
+      clicks: r?.clicks ?? 0,
+      impressions: r?.impressions ?? 0,
+      position: r ? Math.round(r.position * 10) / 10 : 0,
+      start: range.start,
+      end: range.end,
+    });
+  }
+  return out;
 }
 
 /**
@@ -177,6 +219,7 @@ export async function runLinkCampaign(opts: {
     dryRun: opts.dryRun,
     errors,
     notes: opts.notes,
+    gscRange,
   });
   return { ...result, errors, gscRange, ga4Joined: ga4 !== null };
 }

@@ -179,7 +179,7 @@ export default async function BacklinksPage({
                 <tbody>
                   {preview.opportunities.map((o) => {
                     const d: LinkTargetDraft = o.draftContent;
-                    const lead = d.queries[0];
+                    const lead = d.queries.find((q) => q.query === d.leadQuery) ?? d.queries[0];
                     return (
                       <tr key={d.pageUrl}>
                         <td>

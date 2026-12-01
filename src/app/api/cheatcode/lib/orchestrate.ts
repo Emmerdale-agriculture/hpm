@@ -362,6 +362,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentRunSummary> {
       runId,
       dryRun: opts.dryRun,
       errors,
+      gscRange,
     });
     opportunities.push(...brief.opportunities);
     heldBack.push(...brief.heldBack);

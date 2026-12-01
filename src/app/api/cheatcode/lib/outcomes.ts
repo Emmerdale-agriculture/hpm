@@ -25,7 +25,8 @@
 
 import { gscQuery } from '@/lib/gsc';
 import type { getPayloadClient } from './persist';
-import type { AgentRunSummary, GscRowPlus, OpportunityType, OutcomeCheck } from './types';
+import { pageTotals } from './link-brief';
+import type { AgentRunSummary, GscRowPlus, LinkTargetDraft, OpportunityType, OutcomeCheck, PageBaseline } from './types';
 
 type Payload = Awaited<ReturnType<typeof getPayloadClient>>;
 
@@ -91,8 +92,40 @@ export async function reviewOutcomes(
   const seen = new Set<string>();
   const out: OutcomeCheck[] = [];
   for (const d of res.docs) {
-    // Link targets are keyed per page ("links → /path"); judge them on the
-    // lead query the brief was written for.
+    // Link targets with a whole-page baseline: judge the page holistically
+    // (all its searches, page dimension), same-length window as the brief.
+    const draft =
+      d.type === 'link_target' && d.draftContent && typeof d.draftContent === 'object' && !Array.isArray(d.draftContent)
+        ? (d.draftContent as Partial<LinkTargetDraft>)
+        : null;
+    if (draft?.baseline && draft.pageUrl) {
+      const key = `P|${draft.pageUrl}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let now: PageBaseline | undefined;
+      try {
+        now = (await pageTotals(range, [draft.pageUrl])).get(draft.pageUrl);
+      } catch {
+        continue; // can't tell flat from gone — leave it out rather than guess
+      }
+      const b = draft.baseline;
+      const before = { impressions: b.impressions, clicks: b.clicks, position: b.position };
+      const nowM = now && now.impressions > 0 ? { impressions: now.impressions, clicks: now.clicks, position: now.position } : null;
+      out.push({
+        id: Number(d.id),
+        query: `${String(d.query).replace(/^links → /, '')} (whole page, all searches)`,
+        type: 'link_target',
+        decidedAt: String(d.decidedAt),
+        weekIdentified: String(d.weekIdentified),
+        before,
+        now: nowM,
+        verdict: verdictFor(before, nowM),
+        linksLive: d.linksLive ?? 0,
+        wholePage: true,
+      });
+      continue;
+    }
+    // Older link targets (no baseline): judge them on the lead query.
     const lead =
       d.type === 'link_target' && d.draftContent && typeof d.draftContent === 'object' && !Array.isArray(d.draftContent)
         ? (d.draftContent as { leadQuery?: unknown }).leadQuery
@@ -104,8 +137,7 @@ export async function reviewOutcomes(
     // using the lead query's row as it stood when the brief was written.
     const leadRow =
       d.type === 'link_target'
-        ? (d.draftContent as { queries?: Array<{ impressions: number; clicks: number; position: number }> } | null)
-            ?.queries?.[0]
+        ? ((draft?.queries ?? []).find((q) => q.query === query) ?? draft?.queries?.[0])
         : undefined;
     const before = leadRow
       ? { impressions: leadRow.impressions, clicks: leadRow.clicks, position: leadRow.position }

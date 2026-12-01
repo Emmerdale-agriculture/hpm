@@ -202,12 +202,13 @@ function linkSection(summary: AgentRunSummary): string {
   if (items.length === 0) return '';
   const lines = items.map((o) => {
     const d = o.draftContent;
-    const lead = d.queries[0];
+    const lead = d.queries.find((q) => q.query === d.leadQuery) ?? d.queries[0];
     return (
       `  • ${d.pageUrl}\n` +
       `      ${d.linksRequested} link${d.linksRequested === 1 ? '' : 's'} at DA ~${d.targetDa}; lead query "${d.leadQuery}"` +
       (lead ? ` (pos ${lead.position.toFixed(1)}, ${lead.impressions} imp)` : '') +
       (o.analytics ? `; GA4 ${fmtGa(o.analytics)}` : '') +
+      (d.baseline ? `\n      Whole page now: ${fmtBaseline(d.baseline)} (the yardstick for judging these links)` : '') +
       `\n      Anchors: ${anchorLine(o)}`
     );
   });
@@ -221,11 +222,12 @@ function linkTable(summary: AgentRunSummary): string | null {
   const rows = items
     .map((o) => {
       const d = o.draftContent;
-      const lead = d.queries[0];
+      const lead = d.queries.find((q) => q.query === d.leadQuery) ?? d.queries[0];
       return `
         <tr>
           <td style="${td}"><a href="${escapeHtml(d.pageUrl)}" style="color:#111;">${escapeHtml(shortPath(d.pageUrl))}</a>
             <div style="color:#666;font-size:12px;">"${escapeHtml(d.leadQuery)}"${lead ? ` · pos ${lead.position.toFixed(1)} · ${lead.impressions} imp` : ''}${d.queries.length > 1 ? ` · +${d.queries.length - 1} more` : ''}</div>
+            ${d.baseline ? `<div style="color:#888;font-size:12px;">Whole page now: ${escapeHtml(fmtBaseline(d.baseline))}</div>` : ''}
             <div style="color:#888;font-size:12px;">Anchors: ${escapeHtml(anchorLine(o))}</div></td>
           <td style="${td}text-align:right;">${d.linksRequested}</td>
           <td style="${td}text-align:right;font-weight:600;">${d.targetDa}</td>
@@ -257,7 +259,11 @@ const VERDICT_LABEL: Record<OutcomeCheck['verdict'], string> = {
 };
 
 const OUTCOME_CAVEAT =
-  'Compared with the metrics when each was raised, 6–26 weeks ago. Position is the fair signal; clicks and impressions also move with the season.';
+  'Compared with the metrics when each was raised, 6–26 weeks ago. Position is the fair signal; clicks and impressions also move with the season. Backlink targets marked "whole page" are judged on all the page\'s searches together, from the latest link going live.';
+
+function fmtBaseline(b: NonNullable<LinkTargetOpportunity['draftContent']['baseline']>): string {
+  return `${b.clicks} clicks · ${b.impressions} impressions · avg pos ${b.position.toFixed(1)}, all searches, ${b.start} → ${b.end}`;
+}
 
 function fmtOutcome(o: OutcomeCheck): { before: string; now: string } {
   const before = `pos ${o.before.position.toFixed(1)} · ${o.before.clicks}c/${o.before.impressions}i`;

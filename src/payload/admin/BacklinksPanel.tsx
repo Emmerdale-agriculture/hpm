@@ -24,6 +24,7 @@ type Draft = {
   daBand?: { min: number; max: number };
   anchors?: Array<{ text: string; kind?: string; share?: number }>;
   anchorPlan?: string[];
+  baseline?: { clicks: number; impressions: number; position: number; start: string; end: string };
 };
 type Placement = { id: string; anchor?: string | null; sourceUrl?: string | null; da?: number | null; liveAt: string };
 
@@ -157,8 +158,9 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
 
       <p style={{ ...muted, marginTop: 0 }}>
         Send each link to the page shown, at about the target DA, using the planned anchor. When the agency reports a
-        link live, tick it off with the page it sits on. Cheatcode re-measures the target page {MIN_AGE_DAYS / 7}–
-        {Math.round(MAX_AGE_DAYS / 7)} weeks after the latest link went live and reports it in the monthly digest under
+        link live, tick it off with the page it sits on. Cheatcode re-measures the whole target page (all its searches, not
+        one keyword) {MIN_AGE_DAYS / 7}–{Math.round(MAX_AGE_DAYS / 7)} weeks after the latest link went live and reports it in
+        the monthly digest under
         &ldquo;Did past changes work?&rdquo;.
       </p>
 
@@ -183,6 +185,13 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
                   {draft.daBand ? ` (band ${draft.daBand.min}–${draft.daBand.max})` : ''} · {String(d.weekIdentified)} ·{' '}
                   <Link href={`/admin/collections/seo-opportunities/${id}`}>#{id}</Link>
                 </div>
+                {draft.baseline && (
+                  <div style={muted}>
+                    Starting point (whole page, all searches, {draft.baseline.start} → {draft.baseline.end}):{' '}
+                    {draft.baseline.clicks} clicks · {draft.baseline.impressions} impressions · avg position{' '}
+                    {draft.baseline.position.toFixed(1)}
+                  </div>
+                )}
               </div>
               <form action={skipBrief}>
                 <input type="hidden" name="id" value={id} />
@@ -315,7 +324,11 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
                   · {placements.length} link{placements.length === 1 ? '' : 's'}
                   {lastLive ? `, last live ${fmtDate(lastLive)}` : ''}
                   {from ? ` · first verdict in the digest after ${fmtDate(from)}` : ''}
-                  {draft.leadQuery ? ` · judged on “${draft.leadQuery}”` : ''}
+                  {draft.baseline
+                    ? ' · judged on the whole page (all searches) against its starting point'
+                    : draft.leadQuery
+                      ? ` · judged on “${draft.leadQuery}”`
+                      : ''}
                 </span>
               </div>
             );

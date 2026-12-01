@@ -100,7 +100,7 @@ export type NewArticleDraft = {
  */
 export type LinkTargetDraft = {
   pageUrl: string;
-  /** Highest-impression query the page is chasing; outcomes re-measure this. */
+  /** Best usable search phrase for the page: a label for the brief, not what outcomes measure (see baseline). */
   leadQuery: string;
   queries: Array<{ query: string; impressions: number; clicks: number; position: number }>;
   linksRequested: number;
@@ -109,6 +109,22 @@ export type LinkTargetDraft = {
   anchors: Array<{ text: string; kind: 'exact' | 'partial' | 'branded' | 'url'; share: number }>;
   /** One anchor per requested link, rotated monthly so the mix holds over time. */
   anchorPlan?: string[];
+  /**
+   * Whole-page Search Console totals (every query, page dimension) over the
+   * brief's window. Outcomes compare the page's totals against this: the
+   * holistic view, so no single query (or a junk one) decides the verdict.
+   * Absent on briefs made before 2026-12-01 unless backfilled.
+   */
+  baseline?: PageBaseline;
+};
+
+export type PageBaseline = {
+  clicks: number;
+  impressions: number;
+  /** Impression-weighted average position across all the page's queries. */
+  position: number;
+  start: string;
+  end: string;
 };
 
 export type DraftContent = MetaRewriteDraft | OnPageTweakDraft | NewArticleDraft | LinkTargetDraft | null;
@@ -220,6 +236,8 @@ export type OutcomeCheck = {
   verdict: 'improved' | 'flat' | 'worse' | 'gone';
   /** link_target only: placements ticked off; decidedAt is then the latest one's liveAt. */
   linksLive?: number;
+  /** link_target only: true when judged on whole-page totals (baseline), not one query. */
+  wholePage?: boolean;
 };
 
 /** ISO-week label, e.g. "2026-W17". UTC week, ISO 8601. */

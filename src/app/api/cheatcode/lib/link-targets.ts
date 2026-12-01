@@ -299,8 +299,7 @@ export function usableAnchor(query: string, c: Pick<LinkCandidate, 'path' | 'que
  * match on the best usable query and partials on the next ones. Shares are
  * percentages of this page's links and sum to 100. When no query is usable
  * as link text, the mix is branded + URL only (the Backlinks panel says so).
- * leadQuery stays the page's top query regardless: it's what outcomes
- * measure, not necessarily the anchor.
+ * Outcomes judge the whole page (draft.baseline), not any one query.
  */
 export function anchorsFor(c: LinkCandidate): LinkTargetDraft['anchors'] {
   const usable = c.queries.map((q) => q.query).filter((q) => usableAnchor(q, c));
@@ -362,7 +361,8 @@ export function buildLinkDraft(c: LinkCandidate, links: number, s: LinkSettings,
   const anchors = anchorsFor(c);
   return {
     pageUrl: c.page,
-    leadQuery: c.queries[0]?.query ?? '',
+    // Label only: outcomes judge the whole page against `baseline`.
+    leadQuery: c.queries.find((q) => usableAnchor(q.query, c))?.query ?? c.queries[0]?.query ?? '',
     queries: c.queries.slice(0, 8),
     linksRequested: links,
     targetDa: targetDaFor(c, s),
