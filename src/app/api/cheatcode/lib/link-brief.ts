@@ -196,7 +196,9 @@ export async function pageTotals(
     if (rows.length < PAGE) break;
   }
   if (out.size) {
-    const site = await siteTotals(range);
+    // Extra data for the seasonal adjustment only: on failure, keep the
+    // page totals and leave `site` unset (judged on raw numbers).
+    const site = await siteTotals(range).catch(() => null);
     if (site) for (const b of out.values()) b.site = site;
   }
   return out;

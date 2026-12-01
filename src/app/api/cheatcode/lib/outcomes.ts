@@ -25,7 +25,7 @@
 
 import { gscQuery } from '@/lib/gsc';
 import type { getPayloadClient } from './persist';
-import { pageTotals, siteTotals } from './link-brief';
+import { pageTotals } from './link-brief';
 import type { AgentRunSummary, GscRowPlus, LinkTargetDraft, OpportunityType, OutcomeCheck, PageBaseline } from './types';
 
 type Payload = Awaited<ReturnType<typeof getPayloadClient>>;
@@ -102,7 +102,8 @@ export async function reviewOutcomes(
   if (baselined.length) {
     try {
       pageNow = await pageTotals(range, baselined);
-      siteNow = await siteTotals(range).catch(() => null);
+      // pageTotals attaches the same window's site totals to every entry.
+      siteNow = [...pageNow.values()][0]?.site ?? null;
     } catch {
       pageNow = null; // can't tell flat from gone — those rows are skipped below
     }
