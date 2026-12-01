@@ -23,8 +23,8 @@
  *  - #79 and #87 both land on post 29: the new title comes from #79, and its
  *    description also covers #87's "harrowing is harming" angle.
  *
- * Not applied (flagged to Tom): #80 suggests renaming post 7's H1 ("Effective
- * Field Rotavating for Soil Health") to match its "Rotavating Meaning" title.
+ * #80 also renames post 7's H1 ("Effective Field Rotavating for Soil Health")
+ * to match its "Rotavating Meaning" search title (Tom OK'd 2026-12-01).
  *
  * Insertions are anchored on heading text, not node index, and guarded by a
  * sentinel heading, so a re-run is a no-op. Dry-run by default.
@@ -36,7 +36,7 @@
  *
  * Verify live (ISR, up to an hour after the run):
  *   /notes/recognise-signs-your-paddock-needs-harrowing  <title> "Harrowing Paddocks: How Often…" + "Signs Harrowing Is Harming"
- *   /notes/effective-field-rotavating-for-soil-health    "How to Rotavate a Lawn"
+ *   /notes/effective-field-rotavating-for-soil-health    "How to Rotavate a Lawn" + <h1> "Rotavating: What It Means…"
  *   /notes/spotting-and-fixing-paddock-drainage-issues   "Dealing With a Blocked Field Drain or Ditch"
  *   /notes/start-strong-with-paddock-fertiliser-techniques "When Fertiliser Won't Fix a Poor Paddock"
  *   /services/land-ditch-clearance                       "Scrub and Bramble Clearance on Boundaries and Ditch Banks"
@@ -116,6 +116,10 @@ const PAGES = [
   },
   {
     opp: [80], collection: 'posts', slug: 'effective-field-rotavating-for-soil-health',
+    // H1 said "Effective Field Rotavating for Soil Health" while the search
+    // title promises "Rotavating Meaning". Slug is safe: slugField never
+    // overwrites an existing slug, and autoDerive only fills blank meta.
+    title: { from: 'Effective Field Rotavating for Soil Health', to: 'Rotavating: What It Means, How Deep to Go and When to Do It' },
     inserts: [
       {
         sentinel: 'Is it rotavating or rotovating?',
@@ -228,7 +232,7 @@ const PAGES = [
 const RUN = 'run_1796108430811';
 const CLOSE = [
   [79, 'completed', 'W49: post 29 meta → "Harrowing Paddocks: How Often and When Not to Harrow" (alt 1); description also carries #87’s harm angle.'],
-  [80, 'completed', 'W49: post 7 +"How to Rotavate a Lawn" H2 + rotovating FAQ. Draft’s patchy-lawns link (unpublished, 301s) swapped for its target. H1/title alignment suggestion NOT applied; left to Tom.'],
+  [80, 'completed', 'W49: post 7 +"How to Rotavate a Lawn" H2 + rotovating FAQ. Draft’s patchy-lawns link (unpublished, 301s) swapped for its target. H1 renamed to "Rotavating: What It Means, How Deep to Go and When to Do It" to match the search title (slug unchanged).'],
   [86, 'completed', 'W49: post 34 +"Dealing With a Blocked Field Drain or Ditch" (before Solutions) + 2 FAQs; links to ditch clearance, land drainage, compaction. "Paddock Wood" (Kent) deliberately not targeted, per the draft.'],
   [87, 'completed', 'W49: post 29 +"Signs Harrowing Is Harming Your Ground" + FAQ. Draft’s /soil-aeration link 404s → aeration note; unsupported first-person line dropped; links worked into the copy.'],
   [88, 'completed', 'W49: post 36 +"When Fertiliser Won’t Fix a Poor Paddock" + 2 FAQs, and meta rewritten (rationale was title/meta; draft had none).'],
@@ -317,6 +321,12 @@ async function main() {
     }
     if (contentDirty) data.content = content;
 
+    if (pg.title && doc.title !== pg.title.to) {
+      if (doc.title !== pg.title.from) throw new Error(`${pg.slug} title is "${doc.title}", expected "${pg.title.from}" — edited since; check by hand`);
+      console.log(`  [title/H1] "${doc.title}"\n      → "${pg.title.to}"`);
+      data.title = pg.title.to;
+    } else if (pg.title) console.log('  [unchanged] title');
+
     if (pg.meta) {
       const seo = { ...(doc.seo ?? {}) };
       let dirty = false;
@@ -335,7 +345,9 @@ async function main() {
     const c = await payload.findByID({ collection: pg.collection, id: doc.id, depth: 0, draft: false });
     const ok = c._status === doc._status
       && pg.inserts.every((i) => bodyHas(c.content, i.sentinel))
-      && Object.entries(pg.meta ?? {}).every(([k, v]) => c.seo?.[k] === v);
+      && Object.entries(pg.meta ?? {}).every(([k, v]) => c.seo?.[k] === v)
+      && (!pg.title || c.title === pg.title.to)
+      && (!pg.title || c.slug === pg.slug);
     console.log(ok ? '      ✓ written and re-read' : '      ✗ RE-READ FAILED — inspect this doc');
   }
 
