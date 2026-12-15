@@ -48,6 +48,12 @@
 .video {
   margin: 48px 0;
 }
+/* Instagram's embed.js swaps the blockquote for an iframe with an inline
+   `margin: 1px` (left-aligned); !important is the only way past inline style. */
+.video :global(.instagram-media) {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
 .videoFrame {
   position: relative;
   aspect-ratio: 16 / 9;
