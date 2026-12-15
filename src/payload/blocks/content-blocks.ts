@@ -89,6 +89,7 @@ export const VideoBlock: Block = {
         { label: 'YouTube', value: 'youtube' },
         { label: 'Vimeo', value: 'vimeo' },
         { label: 'TikTok', value: 'tiktok' },
+        { label: 'Instagram', value: 'instagram' },
         { label: 'Self-hosted (upload)', value: 'self' },
       ],
     },
@@ -98,7 +99,7 @@ export const VideoBlock: Block = {
       admin: {
         condition: (_, siblingData) => siblingData?.provider !== 'self',
         description:
-          'Paste the video URL. TikTok links look like https://www.tiktok.com/@handle/video/1234567890.',
+          'Paste the video URL. TikTok links look like https://www.tiktok.com/@handle/video/1234567890; Instagram like https://www.instagram.com/reel/ABC123/.',
       },
     },
     {

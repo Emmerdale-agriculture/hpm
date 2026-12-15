@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { mediaUrl, mediaDimensions } from '@/lib/media';
 import { renderLexical, collectUploadIds } from '@/lib/lexical';
 import { TikTokEmbed } from './TikTokEmbed';
+import { InstagramEmbed } from './InstagramEmbed';
 import styles from './ContentBlocks.module.css';
 
 /**
@@ -103,6 +104,24 @@ function parseTikTok(raw: string): { username: string; videoId: string } | null 
   if (!u.hostname.replace(/^www\./, '').endsWith('tiktok.com')) return null;
   const m = u.pathname.match(/^\/@([^/]+)\/video\/(\d+)/);
   return m ? { username: m[1], videoId: m[2] } : null;
+}
+
+/**
+ * Canonical permalink for an Instagram post or reel
+ * (https://www.instagram.com/reel/ABC123/?utm_source=…  →  …/reel/ABC123/).
+ * Matched on host, whatever provider the block says, so a reel pasted under
+ * the default "YouTube" still embeds. Null for anything else.
+ */
+function parseInstagram(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.hostname.replace(/^www\./, '') !== 'instagram.com') return null;
+  const m = u.pathname.match(/^\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
+  return m ? `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/` : null;
 }
 
 function embedUrl(provider: string | null | undefined, raw: string): string | null {
@@ -250,6 +269,16 @@ export function ContentBlocks({
                     username={tiktok.username}
                     caption={caption ?? ''}
                   />
+                  {caption && <figcaption>{caption}</figcaption>}
+                </figure>
+              );
+            }
+
+            const instagram = parseInstagram(raw);
+            if (instagram) {
+              return (
+                <figure key={key} className={styles.video}>
+                  <InstagramEmbed permalink={instagram} caption={caption ?? ''} />
                   {caption && <figcaption>{caption}</figcaption>}
                 </figure>
               );
