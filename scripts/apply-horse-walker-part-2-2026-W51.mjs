@@ -5,7 +5,7 @@
  * Publishes Part 2 of the horse walker repair series to /notes: the rebuild
  * that follows Part 1's diagnosis (/notes/horse-walker-repair-hydraulic-failure-diagnosis).
  *
- *   1. Uploads four photos from SOURCE_DIR with EXIF rotation baked in.
+ *   1. Uploads seven photos from SOURCE_DIR with EXIF rotation baked in.
  *      Idempotent: an existing media doc with the same filename is reused.
  *   2. Creates (or rewrites in place) the post: category case-study,
  *      tags [equipment], primaryTag equipment, finished cabinet as hero.
@@ -71,6 +71,35 @@ const PHOTOS = [
   },
 ];
 
+PHOTOS.push(
+  {
+    src: 'rebuilt tank.jpeg',
+    name: 'horse-walker-rebuilt-hydraulic-tank-workshop.jpg',
+    alt: 'Rebuilt and repainted pale grey hydraulic oil tank on a workshop bench, with a new oil level sight gauge on the front and the filler cap and motor mounting flange on the lid',
+    caption: 'The tank back from the workshop: rebuilt, refinished and fitted with a new level gauge.',
+  },
+  {
+    src: 'rebuilt pump assembly.jpeg',
+    name: 'horse-walker-rebuilt-hydraulic-pump-assembly-tank-lid.jpg',
+    alt: 'Underside of the horse walker hydraulic tank lid on a workbench, with the new gear pump mounted below the bell housing, a new filter element, mesh strainer and new hydraulic hose',
+    caption: 'The underside of the tank lid: new pump, filter, strainer and hose, all of which sit down in the oil.',
+  },
+  {
+    src: 'pump mount and coupler.jpeg',
+    name: 'horse-walker-pump-bell-housing-new-drive-coupling.jpg',
+    alt: 'Looking down into the pump bell housing at the new jaw-type drive coupling with its black rubber spider insert',
+    caption: 'Looking down the bell housing at the new drive coupling that links the electric motor to the pump.',
+  },
+);
+
+/** Tom's reel of the rebuilt walker, at the bottom of the post. */
+const VIDEO_BLOCK = {
+  blockType: 'video',
+  provider: 'instagram',
+  url: 'https://www.instagram.com/reel/Dg-FB8fIRU6/',
+  caption: 'The rebuilt horse walker back in action.',
+};
+
 const HERO = 'horse-walker-rebuilt-hydraulic-power-pack-cabinet.jpg';
 
 // --- lexical helpers ---------------------------------------------------------
@@ -127,10 +156,19 @@ const BODY = [
   p(`When a pump has been shedding metal, those particles do not stay in the pump. They travel round the whole circuit with the oil: through the valve, along the hoses, into the motor and back to the tank. Fit a new pump to a system like that and it starts pulling in the same debris from day one.`),
   p(`So the aim was simple: **leave nothing in the system that had been running on the contaminated oil**.`),
 
-  h2('Rebuilding the Tank, Reservoir and Pump'),
-  p(`We **completely rebuilt the hydraulic tank, reservoir and pump**. The tank was emptied and cleaned out, the sludge that had been coating the pipework and strainer was removed, and the tank was refinished before it went back into the cabinet.`),
+  h2('Rebuilding the Tank and Reservoir'),
+  p(`We took the whole power pack back to the workshop and **completely rebuilt the hydraulic tank and reservoir**. The tank was emptied and cleaned out, the sludge that had been coating the pipework and strainer was removed, and the tank was refinished and fitted with a new oil level gauge on the front, so the level and the condition of the oil can be checked at a glance.`),
+  'IMG:horse-walker-rebuilt-hydraulic-tank-workshop.jpg',
+
+  h2('Rebuilding the Pump'),
+  p(`The pump hangs underneath the tank lid, below the electric motor, so it sits down in the oil. We **rebuilt the pump assembly** on the lid with a new pump, a new filter, a strainer and new hose, so nothing that had been sitting in the old oil went back in.`),
+  'IMG:horse-walker-rebuilt-hydraulic-pump-assembly-tank-lid.jpg',
+
+  h2('New Drive Couplings'),
+  p(`The electric motor drives the pump through a coupling inside the bell housing. We **replaced the drive couplings** so the new pump is driven cleanly, with no wear or play carried over from the old ones.`),
+  'IMG:horse-walker-pump-bell-housing-new-drive-coupling.jpg',
+  p(`We checked the electric motor in Part 1 and it was working properly, so the original motor went back on top of the rebuilt tank and pump.`),
   'IMG:horse-walker-rebuilt-hydraulic-tank-and-pump.jpg',
-  p(`The pump sits under the electric motor. We checked the motor in Part 1 and it was working properly, so the original motor went back on top of the rebuilt pump. We also **replaced the drive couplings** between the motor and the pump, so the new pump is driven cleanly with no wear or play from the old ones.`),
 
   h2('A New Control Valve and New Hoses'),
   p(`The old control valve was corroded inside, so it was replaced with a **new valve**. We also **replaced the hydraulic hoses**. Old hoses hold contaminated oil and debris along their length, and flushing them is never a guarantee. New hoses mean clean oil going into clean parts.`),
@@ -249,10 +287,13 @@ console.log();
     console.log(`  [warn] ${missingImages} in-body image(s) unresolved — post will publish without them.`);
   }
 
-  const content = [{
-    blockType: 'richText',
-    content: { root: { type: 'root', format: '', indent: 0, version: 1, direction: 'ltr', children } },
-  }];
+  const content = [
+    {
+      blockType: 'richText',
+      content: { root: { type: 'root', format: '', indent: 0, version: 1, direction: 'ltr', children } },
+    },
+    VIDEO_BLOCK,
+  ];
 
   const heroId = mediaIds.get(HERO) ?? null;
   const data = {
