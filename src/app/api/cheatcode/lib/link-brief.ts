@@ -270,7 +270,7 @@ export function isCommentaryUrl(url: string | undefined, commentarySlugs: Set<st
   return /\/notes\//.test(url) && commentarySlugs.has(leaf);
 }
 
-function linkOpportunity(
+export function linkOpportunity(
   c: LinkCandidate,
   draft: LinkTargetDraft,
   weekIdentified: string,
