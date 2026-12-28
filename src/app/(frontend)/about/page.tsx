@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   // Bare title — the layout template appends " | Hampshire Paddock Management".
   title: 'About',
   description:
-    "Tom runs Hampshire Paddock Management — modern compact equipment, full-time paddock work across Hampshire, Wiltshire, Berkshire, Surrey, Dorset and Sussex.",
+    "Tom runs Hampshire Paddock Management: modern compact equipment and full-time paddock work across Hampshire, Wiltshire, Berkshire, Surrey, Dorset and Sussex.",
   alternates: { canonical: '/about' },
 };
 
@@ -92,10 +92,12 @@ export default async function AboutPage() {
           {introUrl && (
             <Image
               src={introUrl}
-              alt={altOf(photos.intro, 'Tom — Hampshire Paddock Management')}
+              alt={altOf(photos.intro, 'Tom from Hampshire Paddock Management')}
               fill
               sizes="(max-width: 1100px) 100vw, 45vw"
-              style={{ objectFit: 'cover' }}
+              // Portrait photo with Tom's face near the top: hold the crop
+              // high so wider boxes trim the tractor, not his head.
+              style={{ objectFit: 'cover', objectPosition: '50% 17%' }}
             />
           )}
         </div>

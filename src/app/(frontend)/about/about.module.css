@@ -343,6 +343,9 @@
     padding: 48px 20px 32px;
     gap: 32px;
   }
+  .introPhoto {
+    aspect-ratio: 4 / 5;
+  }
   .story {
     padding: 24px 20px 56px;
   }
