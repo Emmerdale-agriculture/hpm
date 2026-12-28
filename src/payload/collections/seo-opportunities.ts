@@ -1,10 +1,10 @@
 import type { CollectionConfig } from 'payload';
 
 /**
- * SeoOpportunities — drafts produced by the weekly Cheatcode SEO agent.
+ * SeoOpportunities — ideas from Cheatcode's monthly review, and the link agency's briefs.
  *
- * Populated by the cron at /api/cheatcode. The agent never publishes;
- * everything lands here as `pending` for Tom to review and act on.
+ * Populated by /api/cron/seo-agent. Nothing is published by itself;
+ * everything lands here as `pending`, reviewed at /admin-stats/cheatcode.
  *
  * Uniqueness: weekIdentified + query + type — re-running the same
  * week's data must not create duplicates.
@@ -21,7 +21,7 @@ export const SeoOpportunities: CollectionConfig = {
       beforeList: ['@/payload/admin/BacklinksPanel#BacklinksPanel'],
     },
     description:
-      'Weekly opportunities surfaced by the agent. Review pending rows and apply the suggested changes by hand.',
+      'The raw records behind the Cheatcode page (/admin-stats/cheatcode), which is the easier place to review them.',
   },
   access: {
     read: ({ req }) => Boolean(req.user),
@@ -30,19 +30,26 @@ export const SeoOpportunities: CollectionConfig = {
     delete: ({ req }) => Boolean(req.user),
   },
   defaultSort: '-weekIdentified',
+  // Two runs at once can't save the same idea twice.
+  indexes: [{ fields: ['weekIdentified', 'query', 'type'], unique: true }],
   hooks: {
     beforeChange: [
-      // The outcome check only re-measures rows with decidedAt, and nobody
-      // remembered to fill it by hand: stamp it when a row is first marked
-      // completed or rejected. Superseded rows are left alone on purpose —
-      // findActivePriorOpportunity treats decidedAt on those as "a real
-      // decision", which only the agent's clustering should claim.
+      // The rest between ideas and the outcome review both run from
+      // decidedAt, so it always matches the latest decision: stamped when a
+      // row becomes completed or rejected, cleared when it is reopened.
+      // Superseded rows are left alone on purpose: a date there means "covered
+      // by another row's draft", which only Cheatcode's clustering claims.
       ({ data, originalDoc }) => {
         const status = data?.status ?? originalDoc?.status;
-        const changed = !originalDoc || originalDoc.status !== status;
-        if (changed && (status === 'completed' || status === 'rejected') && !data?.decidedAt && !originalDoc?.decidedAt) {
-          return { ...data, decidedAt: new Date().toISOString() };
+        if (!originalDoc) {
+          return (status === 'completed' || status === 'rejected') && !data.decidedAt ? { ...data, decidedAt: new Date().toISOString() } : data;
         }
+        if (originalDoc.status === status) return data;
+        if (status === 'completed' || status === 'rejected') {
+          const setByHand = data.decidedAt && data.decidedAt !== originalDoc.decidedAt;
+          return setByHand ? data : { ...data, decidedAt: new Date().toISOString() };
+        }
+        if (status === 'pending') return { ...data, decidedAt: null };
         return data;
       },
     ],
@@ -116,6 +123,7 @@ export const SeoOpportunities: CollectionConfig = {
       type: 'textarea',
       admin: { description: 'Why the agent flagged this.' },
     },
+    { name: 'targetUrl', type: 'text', admin: { description: 'The address the search lands on, as Google reports it.' } },
     {
       name: 'targetPage',
       type: 'relationship',
@@ -127,9 +135,11 @@ export const SeoOpportunities: CollectionConfig = {
       type: 'json',
       admin: {
         description:
-          'Proposed changes — schema varies by type. meta_rewrite: { alternatives: [{title,meta,rationale}] }. on_page_tweak: { newH2, newH2Body, internalLinksToAdd, faqAdditions }. new_article: { title, metaDescription, slug, bodyMarkdown, suggestedInternalLinks }. link_target: { pageUrl, leadQuery, queries, linksRequested, targetDa, daBand, anchors }.',
+          'Proposed changes — schema varies by type. meta_rewrite: { alternatives: [{title,meta,rationale}] }. on_page_tweak: { newH2, newH2Body, internalLinksToAdd, faqAdditions }. new_article: { title, metaDescription, slug, bodyMarkdown }. link_target: { pageUrl, leadQuery, queries, linksRequested, targetDa, daBand, anchors }.',
       },
     },
+    { name: 'relatedQueries', type: 'json', admin: { description: 'Other wordings of the same search this draft covers.' } },
+    { name: 'competingPages', type: 'json', admin: { description: 'Other pages of ours Google shows for the same search.' } },
     {
       name: 'relatedPost',
       type: 'relationship',

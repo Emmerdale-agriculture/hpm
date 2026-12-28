@@ -101,7 +101,7 @@ const hostOf = (url?: string | null) => {
   }
 };
 
-export async function BacklinksPanel({ payload }: { payload: Payload }) {
+export async function BacklinksPanel({ payload, embedded = false }: { payload: Payload; /** Inside the Cheatcode page, which has its own heading. */ embedded?: boolean }) {
   let docs: Array<Record<string, unknown>> = [];
   try {
     const res = await payload.find({
@@ -144,15 +144,21 @@ export async function BacklinksPanel({ payload }: { payload: Payload }) {
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <details open={open.length > 0} style={{ margin: '16px 0 24px' }}>
-      <summary style={{ cursor: 'pointer', fontSize: 18, fontWeight: 600, marginBottom: 10 }}>
-        Backlinks{' '}
+    <details open={embedded || open.length > 0} style={{ margin: embedded ? '12px 0 0' : '16px 0 24px' }}>
+      <summary style={{ cursor: 'pointer', fontSize: embedded ? 15 : 18, fontWeight: 600, marginBottom: 10 }}>
+        {embedded ? 'Orders' : 'Backlinks'}{' '}
         <span style={{ ...muted, fontSize: 13, fontWeight: 400 }}>
           {open.length
             ? `${linksOpen} link${linksOpen === 1 ? '' : 's'} still to place across ${open.length} brief${open.length === 1 ? '' : 's'}`
             : 'nothing waiting'}
           {measuring.length ? ` · ${measuring.length} being measured` : ''} ·{' '}
           <Link href="/admin-stats/backlinks">new campaign / copy brief →</Link>
+          {!embedded && (
+            <>
+              {' '}
+              · <Link href="/admin-stats/cheatcode#links">all of Cheatcode →</Link>
+            </>
+          )}
         </span>
       </summary>
 

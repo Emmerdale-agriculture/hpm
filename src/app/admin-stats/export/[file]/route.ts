@@ -3,13 +3,12 @@ import { headers } from 'next/headers';
 import { getPayload } from 'payload';
 import config from '@payload-config';
 
-import { gscQuery, isoDaysAgo, type GscRow } from '@/lib/gsc';
+import { gscQuery, gscWindow, type GscRow } from '@/lib/gsc';
 
 export const dynamic = 'force-dynamic';
 
 const RANGE_DAYS = 28;
 const TIMESERIES_DAYS = 90;
-const GSC_LAG_DAYS = 3;
 
 /**
  * /admin-stats/export/{file}
@@ -64,8 +63,7 @@ export async function GET(
   }
 
   const { file } = await ctx.params;
-  const endDate = isoDaysAgo(GSC_LAG_DAYS);
-  const startDate = isoDaysAgo(GSC_LAG_DAYS + RANGE_DAYS);
+  const { start: startDate, end: endDate } = gscWindow(RANGE_DAYS);
 
   try {
     if (file === 'queries.csv') {
@@ -172,7 +170,7 @@ export async function GET(
     }
 
     if (file === 'timeseries.csv') {
-      const tsStart = isoDaysAgo(GSC_LAG_DAYS + TIMESERIES_DAYS);
+      const tsStart = gscWindow(TIMESERIES_DAYS).start;
       const rows = await gscQuery({
         startDate: tsStart,
         endDate,

@@ -5,8 +5,8 @@ import { redirect } from 'next/navigation';
 import { getPayload } from 'payload';
 import config from '@payload-config';
 
-import { runLinkCampaign } from '@/app/api/cheatcode/lib/link-brief';
-import { normaliseLinkSettings } from '@/app/api/cheatcode/lib/link-targets';
+import { readLinkSettings, runLinkCampaign } from '@/lib/cheatcode/linkBrief';
+import { normaliseLinkSettings } from '@/lib/cheatcode/linkTargets';
 import { parseCampaignForm } from './params';
 
 /**
@@ -19,7 +19,9 @@ export async function createCampaign(formData: FormData): Promise<void> {
   const { user } = await payload.auth({ headers: await headers() });
   if (!user) redirect('/admin/login?redirect=%2Fadmin-stats%2Fbacklinks');
 
-  const settings = normaliseLinkSettings(parseCampaignForm(formData));
+  const typed = Object.fromEntries(Object.entries(parseCampaignForm(formData)).filter(([, v]) => v !== undefined));
+  // The anchor limits aren't on the form; they come from the settings.
+  const settings = normaliseLinkSettings({ ...(await readLinkSettings(payload)), ...typed });
   const makeDefault = formData.get('makeDefault') === 'on';
 
   const result = await runLinkCampaign({

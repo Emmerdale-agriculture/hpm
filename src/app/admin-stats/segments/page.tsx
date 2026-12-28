@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-import { gscQuery, isoDaysAgo, type GscRow } from '@/lib/gsc';
+import { gscQuery, gscWindow, type GscRow } from '@/lib/gsc';
 import { adminStatsGuard } from '@/components/admin-stats/guard';
 import { SubNav } from '@/components/admin-stats/SubNav';
 import styles from '../admin-stats.module.css';
@@ -13,7 +13,6 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 const RANGE_DAYS = 28;
-const GSC_LAG_DAYS = 3;
 
 function fmtNumber(n: number) {
   return n.toLocaleString('en-GB');
@@ -113,8 +112,7 @@ export default async function SegmentsPage() {
   const { block } = await adminStatsGuard('/admin-stats/segments');
   if (block) return block;
 
-  const endDate = isoDaysAgo(GSC_LAG_DAYS);
-  const startDate = isoDaysAgo(GSC_LAG_DAYS + RANGE_DAYS);
+  const { start: startDate, end: endDate } = gscWindow(RANGE_DAYS);
 
   let devices: GscRow[] = [];
   let countries: GscRow[] = [];

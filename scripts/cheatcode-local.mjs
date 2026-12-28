@@ -2,8 +2,8 @@
 /**
  * scripts/cheatcode-local.mjs
  *
- * Local dry-run harness for the weekly Cheatcode SEO agent. Hits the running dev
- * server's /api/cheatcode/run endpoint with dryRun=1, pretty-prints the
+ * Local dry-run harness for Cheatcode's monthly run. Hits the running dev
+ * server's /api/cron/seo-agent endpoint with dryRun=1, pretty-prints the
  * resulting opportunities, and optionally sends the digest to a test
  * inbox so the email render can be reviewed.
  *
@@ -38,9 +38,9 @@ if (!secret) {
   process.exit(1);
 }
 
-const url = new URL('/api/cheatcode/run', baseUrl);
+const url = new URL('/api/cron/seo-agent', baseUrl);
 url.searchParams.set('dryRun', '1');
-if (sendEmail) url.searchParams.set('sendEmail', '1');
+if (sendEmail) url.searchParams.set('email', '1');
 
 console.log(`→ POST ${url.toString()}`);
 const started = Date.now();
@@ -66,7 +66,7 @@ if (!res.ok) {
 const data = await res.json();
 const elapsed = ((Date.now() - started) / 1000).toFixed(1);
 
-console.log(`✓ run ${data.runId} (${elapsed}s)  week ${data.week}`);
+console.log(`✓ run ${data.runId} (${elapsed}s)  week ${data.weekIdentified}`);
 console.log('  counts:', JSON.stringify(data.counts));
 if (data.errors?.length) {
   console.log('  errors:');

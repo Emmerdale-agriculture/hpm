@@ -4,7 +4,9 @@ import type { Payload } from 'payload';
 
 /**
  * Custom button-styled nav entries in Payload's admin sidebar:
- *  - Analytics dashboard → /admin-stats (bespoke dashboard outside the
+ *  - Cheatcode → /admin-stats/cheatcode (search ideas to review, backlinks,
+ *    competitors)
+ *  - Google performance → /admin-stats (bespoke dashboard outside the
  *    `/admin` route group because it isn't a Payload collection or global)
  *  - Tenders → the tenders collection, with a count of rows needing
  *    attention (status New, or Watching renewals whose action-by date
@@ -79,8 +81,12 @@ export async function SearchConsoleNavLink({ payload }: { payload?: Payload }) {
         gap: '0.5rem',
       }}
     >
+      <Link href="/admin-stats/cheatcode" style={buttonStyle}>
+        <span>🎯 Cheatcode</span>
+        <span style={{ opacity: 0.85 }}>→</span>
+      </Link>
       <Link href="/admin-stats" style={buttonStyle}>
-        <span>📊 Analytics dashboard</span>
+        <span>📊 Google performance</span>
         <span style={{ opacity: 0.85 }}>→</span>
       </Link>
       <Link href="/admin/collections/tenders" style={buttonStyle}>

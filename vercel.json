@@ -2,8 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     {
-      "path": "/api/cheatcode",
+      "path": "/api/cron/seo-agent",
       "schedule": "0 7 1 * *"
+    },
+    {
+      "path": "/api/cron/seo-market",
+      "schedule": "0 6 2 * *"
+    },
+    {
+      "path": "/api/cron/backlink-snapshot",
+      "schedule": "0 5 * * 1"
     },
     {
       "path": "/api/tender-watch",

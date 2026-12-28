@@ -1,74 +1,56 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { getPayload } from 'payload';
 import config from '@payload-config';
-import { exchangeCodeForTokens, fetchUserEmail } from '@/lib/gsc';
+import { exchangeCodeForTokens, fetchUserEmail, verifyOAuthState } from '@/lib/gsc';
+import { secureEqual } from '@/lib/secureEqual';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /admin-stats/auth/callback
  *
- * Google redirects here after the user grants/denies consent.
- * Validates the CSRF state, exchanges the code for tokens, stores
- * the refresh token in the `gsc-auth` global, then redirects to
- * /admin-stats.
+ * Google redirects here after consent. Three checks before anything is
+ * saved: the state matches the cookie `connect/` set in this browser, it is one
+ * we signed in the last few minutes, and the visitor is signed in to the admin. The refresh token goes in the `gsc-auth` global. The state
+ * cookie is single-use, so it is cleared whichever way this ends.
  */
 export async function GET(req: Request) {
-  // No payload.auth() call here — Google's redirect doesn't always
-  // forward the admin session cookie (depends on browser cross-site
-  // cookie behaviour). The CSRF state cookie we set in `connect/` is
-  // httpOnly + same-origin, so a matching state proves the request
-  // started from a logged-in admin on this server. That's the auth.
-  const payload = await getPayload({ config });
-
   const url = new URL(req.url);
+  const finish = (to: string) => {
+    const res = NextResponse.redirect(new URL(to, req.url));
+    // Same path as it was set with, or the browser keeps it.
+    res.cookies.set('gsc_oauth_state', '', { path: '/admin-stats/auth', maxAge: 0 });
+    return res;
+  };
+  const fail = (why: string) => finish(`/admin-stats?gsc_error=${encodeURIComponent(why.slice(0, 500))}`);
+
+  const denied = url.searchParams.get('error');
+  if (denied) return fail(denied);
   const code = url.searchParams.get('code');
-  const stateParam = url.searchParams.get('state');
-  const errParam = url.searchParams.get('error');
+  const state = url.searchParams.get('state');
+  if (!code || !state) return fail('missing_code_or_state');
+  const cookie = (await cookies()).get('gsc_oauth_state')?.value;
+  if (!cookie || !secureEqual(cookie, state) || !verifyOAuthState(state)) return fail('state_mismatch');
 
-  if (errParam) {
-    return NextResponse.redirect(
-      new URL(`/admin-stats?gsc_error=${encodeURIComponent(errParam)}`, req.url),
-    );
-  }
-  if (!code || !stateParam) {
-    return NextResponse.redirect(
-      new URL('/admin-stats?gsc_error=missing_code_or_state', req.url),
-    );
-  }
-
-  const cookieStore = await cookies();
-  const stateCookie = cookieStore.get('gsc_oauth_state')?.value;
-  if (!stateCookie || stateCookie !== stateParam) {
-    return NextResponse.redirect(
-      new URL('/admin-stats?gsc_error=state_mismatch', req.url),
-    );
-  }
+  // Payload ignores the session cookie on a cross-site request, which a
+  // redirect from Google is. The state check above has just done that job
+  // (this browser, this server, minutes ago), so ask as a direct visit.
+  const h = new Headers(await headers());
+  h.set('sec-fetch-site', 'none');
+  const payload = await getPayload({ config });
+  const { user } = await payload.auth({ headers: h });
+  if (!user) return finish('/admin/login?redirect=/admin-stats');
 
   try {
-    const { refreshToken, accessToken } = await exchangeCodeForTokens(
-      code,
-      url.origin,
-    );
+    const { refreshToken, accessToken } = await exchangeCodeForTokens(code, url.origin);
     const email = await fetchUserEmail(accessToken);
-
     await payload.updateGlobal({
       slug: 'gsc-auth',
-      data: {
-        refreshToken,
-        connectedEmail: email ?? null,
-        connectedAt: new Date().toISOString(),
-      },
+      data: { refreshToken, connectedEmail: email ?? null, connectedAt: new Date().toISOString() },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'unknown';
-    return NextResponse.redirect(
-      new URL(`/admin-stats?gsc_error=${encodeURIComponent(msg)}`, req.url),
-    );
+    return fail(err instanceof Error ? err.message : 'unknown');
   }
-
-  const res = NextResponse.redirect(new URL('/admin-stats?gsc_connected=1', req.url));
-  res.cookies.delete('gsc_oauth_state');
-  return res;
+  return finish('/admin-stats?gsc_connected=1');
 }

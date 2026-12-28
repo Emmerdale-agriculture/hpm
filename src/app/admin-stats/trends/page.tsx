@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { gscQuery, isoDaysAgo } from '@/lib/gsc';
+import { gscQuery, gscWindow } from '@/lib/gsc';
 import { adminStatsGuard } from '@/components/admin-stats/guard';
 import { SubNav } from '@/components/admin-stats/SubNav';
 import { TimeSeriesChart } from '@/components/admin-stats/TimeSeriesChart';
@@ -16,7 +16,6 @@ export const dynamic = 'force-dynamic';
 
 const RANGE_DAYS = 90;
 const COMPARE_DAYS = 28;
-const GSC_LAG_DAYS = 3;
 
 function fmtNumber(n: number) {
   return n.toLocaleString('en-GB');
@@ -55,12 +54,9 @@ export default async function TrendsPage() {
   const { block } = await adminStatsGuard('/admin-stats/trends');
   if (block) return block;
 
-  const endDate = isoDaysAgo(GSC_LAG_DAYS);
-  const startDate = isoDaysAgo(GSC_LAG_DAYS + RANGE_DAYS);
-  const compareEnd = isoDaysAgo(GSC_LAG_DAYS);
-  const compareStart = isoDaysAgo(GSC_LAG_DAYS + COMPARE_DAYS);
-  const prevEnd = isoDaysAgo(GSC_LAG_DAYS + COMPARE_DAYS + 1);
-  const prevStart = isoDaysAgo(GSC_LAG_DAYS + 2 * COMPARE_DAYS + 1);
+  const { start: startDate, end: endDate } = gscWindow(RANGE_DAYS);
+  const { start: compareStart, end: compareEnd } = gscWindow(COMPARE_DAYS);
+  const { start: prevStart, end: prevEnd } = gscWindow(COMPARE_DAYS, 1);
 
   let series: Array<{ date: string; clicks: number; impressions: number }> = [];
   let nowTotals: Totals = { clicks: 0, impressions: 0, ctr: 0, position: 0 };

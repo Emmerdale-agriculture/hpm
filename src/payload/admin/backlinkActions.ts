@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getPayload } from 'payload';
 import config from '@payload-config';
 
-import { earliestLive, pageTotals, windowBefore } from '@/app/api/cheatcode/lib/link-brief';
+import { earliestLive, pageTotals, windowBefore } from '@/lib/cheatcode/linkBrief';
 
 /**
  * Server actions behind the Backlinks panel on the SEO opportunities list.
@@ -17,6 +17,7 @@ import { earliestLive, pageTotals, windowBefore } from '@/app/api/cheatcode/lib/
  */
 
 const LIST = '/admin/collections/seo-opportunities';
+const CHEATCODE = '/admin-stats/cheatcode';
 
 type Placement = { id?: string; anchor?: string | null; sourceUrl?: string | null; da?: number | null; liveAt: string };
 
@@ -25,13 +26,14 @@ async function authed() {
   const h = await headers();
   const { user } = await payload.auth({ headers: h });
   if (!user) redirect(`/admin/login?redirect=${encodeURIComponent(LIST)}`);
-  // Go back to the list the user was on (keeps their filters/sort).
+  // Go back to the page the user was on (keeps the list's filters/sort).
   const ref = h.get('referer');
   let back = LIST;
   try {
     if (ref) {
       const u = new URL(ref);
       if (u.pathname.startsWith(LIST)) back = `${u.pathname}${u.search}`;
+      else if (u.pathname === CHEATCODE) back = `${CHEATCODE}#links-agency`;
     }
   } catch {
     /* default */

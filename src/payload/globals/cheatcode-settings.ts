@@ -68,5 +68,28 @@ export const CheatcodeSettings: GlobalConfig = {
         },
       ],
     },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'exactMaxPct',
+          label: 'Exact-phrase link text — at most %',
+          type: 'number',
+          defaultValue: 10,
+          min: 0,
+          max: 50,
+          admin: { description: 'Of a page’s links. Many links with the exact search phrase is what Google’s link-spam systems look for: 10 is the safe limit. 0 never uses it.' },
+        },
+        {
+          name: 'partialMaxPct',
+          label: 'Descriptive link text — at most %',
+          type: 'number',
+          defaultValue: 25,
+          min: 0,
+          max: 50,
+          admin: { description: 'Of a page’s links. The rest say the business name or the bare address.' },
+        },
+      ],
+    },
   ],
 };

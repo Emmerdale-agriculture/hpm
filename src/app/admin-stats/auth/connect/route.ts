@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
-import crypto from 'node:crypto';
 import { getPayload } from 'payload';
 import config from '@payload-config';
-import { buildAuthUrl, isGscOAuthConfigured } from '@/lib/gsc';
+import { buildAuthUrl, isGscOAuthConfigured, signOAuthState } from '@/lib/gsc';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /admin-stats/auth/connect
  *
- * Auth-gated. Generates a CSRF state token, stashes it in a cookie,
+ * Auth-gated. Makes a signed, short-lived state token, stashes it in a cookie,
  * then 302s the admin to Google's consent screen. The callback at
  * /admin-stats/auth/callback verifies the same state.
  */
@@ -35,7 +34,7 @@ export async function GET(req: Request) {
   }
 
   const origin = new URL(req.url).origin;
-  const state = crypto.randomBytes(24).toString('hex');
+  const state = signOAuthState();
   const target = buildAuthUrl(origin, state);
 
   const res = NextResponse.redirect(target);

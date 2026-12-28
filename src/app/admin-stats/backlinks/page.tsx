@@ -5,9 +5,9 @@ import config from '@payload-config';
 
 import { adminStatsGuard } from '@/components/admin-stats/guard';
 import { SubNav } from '@/components/admin-stats/SubNav';
-import { agencyBriefText, runLinkCampaign } from '@/app/api/cheatcode/lib/link-brief';
-import { normaliseLinkSettings, type LinkSettings } from '@/app/api/cheatcode/lib/link-targets';
-import type { LinkTargetDraft } from '@/app/api/cheatcode/lib/types';
+import { agencyBriefText, readLinkSettings, runLinkCampaign } from '@/lib/cheatcode/linkBrief';
+import { normaliseLinkSettings } from '@/lib/cheatcode/linkTargets';
+import type { LinkTargetDraft } from '@/lib/cheatcode/types';
 import styles from '../admin-stats.module.css';
 import { createCampaign } from './actions';
 import { parseCampaignForm } from './params';
@@ -38,16 +38,10 @@ export default async function BacklinksPage({
   const sp = await searchParams;
   const payload = await getPayload({ config });
 
-  let defaults: LinkSettings = normaliseLinkSettings(null);
-  try {
-    defaults = normaliseLinkSettings(
-      (await payload.findGlobal({ slug: 'cheatcode-settings', depth: 0 })) as unknown as Record<string, unknown>,
-    );
-  } catch {
-    /* defaults */
-  }
+  const defaults = await readLinkSettings(payload);
   const chosenRaw = parseCampaignForm(sp);
   const chosen = normaliseLinkSettings({
+    ...defaults,
     daMin: chosenRaw.daMin ?? defaults.daMin,
     daMax: chosenRaw.daMax ?? defaults.daMax,
     linksPerMonth: chosenRaw.linksPerMonth ?? defaults.linksPerMonth,
@@ -138,7 +132,9 @@ export default async function BacklinksPage({
         <p className={styles.tableNote}>
           Monthly default (used by the 1st-of-month run): {defaults.linksPerMonth} link
           {defaults.linksPerMonth === 1 ? '' : 's'}, DA {defaults.daMin}–{defaults.daMax}, up to {defaults.maxLinkPages}{' '}
-          page{defaults.maxLinkPages === 1 ? '' : 's'}.
+          page{defaults.maxLinkPages === 1 ? '' : 's'}. About half go to the home page. At most {defaults.exactMaxPct}% of a page&rsquo;s
+          links use the exact search and {defaults.partialMaxPct}% a descriptive phrase; both limits are in{' '}
+          <Link href="/admin/globals/cheatcode-settings">Cheatcode settings</Link>.
         </p>
       </section>
 
@@ -161,7 +157,7 @@ export default async function BacklinksPage({
           </p>
           {preview.opportunities.length === 0 ? (
             <p className={styles.muted}>
-              No page qualifies right now (pages ranking 4–20 for real searches, not briefed in the last 120 days).
+              No page qualifies right now: each was briefed in the last 120 days, is marked done, or needs fixing first.
             </p>
           ) : (
             <div className={styles.tableScroll}>
@@ -220,6 +216,13 @@ export default async function BacklinksPage({
               {preview.linkBrief.fixFirst
                 .map((p) => `${p.path} (${Math.round(p.engagementRate * 100)}% of ${p.sessions} sessions)`)
                 .join(', ')}
+            </p>
+          )}
+          {preview.linkBrief.rivals.length > 0 && (
+            <p className={styles.tableNote}>
+              Not offered, because another of our pages already ranks higher for the same search (decide which one owns it
+              first):{' '}
+              {preview.linkBrief.rivals.map((r) => `${r.path} (${r.rival} leads for “${r.query}”)`).join(', ')}
             </p>
           )}
           {preview.heldBack.length > 0 && (
@@ -294,8 +297,8 @@ export default async function BacklinksPage({
           </div>
         )}
         <p className={styles.tableNote}>
-          Tick each link off in the{' '}
-          <Link href="/admin/collections/seo-opportunities">Backlinks panel</Link> as the agency reports it live; the
+          Tick each link off on the{' '}
+          <Link href="/admin-stats/cheatcode#links-agency">Cheatcode page</Link> as the agency reports it live; the
           monthly digest then re-measures that page 6–26 weeks after the latest one. A campaign created here covers the month: the 1st-of-month run won&apos;t add a second
           brief within 25 days of it.
         </p>

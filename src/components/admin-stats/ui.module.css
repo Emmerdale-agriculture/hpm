@@ -1,0 +1,285 @@
+/* Shared by the Google performance and Cheatcode pages. The colours are named
+   here because /admin-stats has its own <html> with no site stylesheet, and
+   the --theme-* set is what the Payload backlinks panel expects. */
+.page {
+  --rule: #ece9dd;
+  --ink: #2c2c2a;
+  --ink-2: #4a4944;
+  --ink-3: #66645d;
+  --green: #367c2b;
+  --green-dark: #2a5e22;
+  --bad: #a02a2a;
+  --theme-text: var(--ink);
+  --theme-elevation-0: #fff;
+  --theme-elevation-50: #fafaf7;
+  --theme-elevation-100: #ece9dd;
+  --theme-elevation-150: #e4e0d2;
+  --theme-elevation-200: #d9d5c7;
+  --theme-elevation-500: #66645d;
+  --theme-input-bg: #fff;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+  font-family: var(--font-body), system-ui, sans-serif;
+  color: var(--ink);
+}
+:where(.page) a { color: var(--green-dark); }
+.h1 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  margin: 0 0 0.25rem;
+}
+.sub { color: var(--ink-2); margin: 0 0 1.5rem; max-width: 75ch; line-height: 1.5; }
+.sectionLabel {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+  margin: 32px 0 12px;
+}
+.card {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--green);
+  border-radius: 4px;
+  padding: 16px 18px;
+}
+.empty {
+  padding: 20px;
+  color: var(--ink-3);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.blocked {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--bad);
+  background: #fdecea;
+  color: #7a1c0e;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.warnLine { margin: 4px 0; color: #8a4b00; }
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 600;
+  vertical-align: middle;
+  background: #f1efe6;
+}
+.pillPending { background: #fff9e0; color: #5c4d00; }
+.pillApproved { background: #ebf3e3; color: var(--green-dark); }
+.pillStopped { background: #fdecea; color: #7a1c0e; }
+.btnGo,
+.btnStop {
+  padding: 8px 14px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btnGo { background: var(--green); color: #fff; border: 1px solid var(--green); }
+.btnGo:hover { background: var(--green-dark); }
+.btnStop { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+.btnStop:hover { background: #fdecea; }
+.btnGo:disabled { opacity: 0.65; cursor: progress; }
+.metricGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.metric { border: 1px solid #b8d4a4; background: #ebf3e3; border-radius: 6px; padding: 14px 16px; }
+.metricValue {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 30px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.metricLabel { font-size: 13px; color: var(--green-dark); font-weight: 600; margin-top: 6px; }
+.metricHint { font-size: 13px; color: var(--ink-3); margin: 3px 0 0; line-height: 1.5; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; border: 1px solid var(--rule); font-size: 14px; }
+.table th,
+.table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.table th { background: #fafaf7; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.table td:first-child { overflow-wrap: anywhere; min-width: 14ch; }
+.twoCol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1.5rem; }
+@media (min-width: 900px) {
+  .twoCol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.deltaUp { color: var(--green-dark); font-weight: 600; }
+.deltaDown { color: #b03318; font-weight: 600; }
+.deltaFlat { color: var(--ink-3); }
+
+/* Cheatcode ideas: inline grey text, a readable "why" block, and a decision row that stacks on a phone. */
+.dim {
+  color: #5f5e57;
+  font-size: 14px;
+}
+.why {
+  white-space: pre-wrap;
+  color: #4a4944;
+  font-size: 14.5px;
+  line-height: 1.5;
+  background: #fafaf7;
+  border: 1px solid #ece9dd;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.opp {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.opp a {
+  color: #2a5e22;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.opp h2 {
+  overflow-wrap: anywhere;
+}
+.decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.decideNote {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid #d9d5c7;
+  border-radius: 6px;
+}
+@media (max-width: 560px) {
+  .decide > button {
+    flex: 1 1 auto;
+  }
+}
+/* Backlinks: links-built count per anchor. 16px stops iOS zooming on focus. */
+.countInput {
+  width: 72px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid #d9d5c7;
+  border-radius: 6px;
+}
+.nextAnchor {
+  background: rgba(240, 200, 60, 0.2);
+}
+
+/* Backlinks: a page's anchors. On a phone each one is a block, because four
+   columns pushed the count box off the side. */
+.anchors {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+}
+.anchors th,
+.anchors td {
+  padding: 4px 8px;
+  text-align: left;
+}
+@media (max-width: 620px) {
+  .anchors,
+  .anchors tbody,
+  .anchors tr {
+    display: block;
+  }
+  .anchors thead {
+    display: none;
+  }
+  .anchors tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .anchors td {
+    display: inline-block;
+  }
+  .anchors td:first-child {
+    display: block;
+  }
+  .anchors td:last-child::before {
+    content: 'Links built ';
+    font-size: 13px;
+    color: #5f5e57;
+  }
+  /* Inline: a bigger target without moving the text. */
+  .opp a {
+    padding: 10px 0;
+  }
+  .opp button,
+  .countInput,
+  .decideNote {
+    min-height: 40px;
+  }
+}
+
+/* Competitor data: one line per site or search, its buttons at the end. */
+.marketRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.marketText {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .marketRow button {
+    min-height: 40px;
+  }
+}
+
+/* Backlinks: the home page's goal searches. Rows stack with labels on phones. */
+.goal {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.goal th,
+.goal td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .goal thead {
+    display: none;
+  }
+  .goal tr,
+  .goal td {
+    display: block;
+  }
+  .goal tr {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .goal td {
+    padding: 2px 0;
+  }
+  .goal td[data-label]::before {
+    content: attr(data-label) ': ';
+    opacity: 0.65;
+  }
+}
+

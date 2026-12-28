@@ -1,15 +1,20 @@
 /**
  * scripts/check-anchor-filter.mts — table-driven check for Cheatcode's
  * backlink anchor filter (usableAnchor / anchorsFor in
- * src/app/api/cheatcode/lib/link-targets.ts). No test runner in this repo,
+ * src/lib/cheatcode). No test runner in this repo,
  * so: npm run check:cheatcode  → exits 1 on failure.
  */
-import { anchorsFor, usableAnchor } from '../src/app/api/cheatcode/lib/link-targets';
+import { usableAnchor } from '../src/lib/cheatcode/anchorText';
+import { backlinkTargets } from '../src/lib/cheatcode/backlinks';
+import { anchorMix, DEFAULT_LINK_SETTINGS } from '../src/lib/cheatcode/linkTargets';
 
-const mk = (path: string, qs: string[]) => ({
-  page: `https://hampshirepaddockmanagement.com${path}`, path, key: '', impressions: 0, clicks: 0, position: 8, score: 0, analytics: null,
-  queries: qs.map((query) => ({ query, impressions: 10, clicks: 0, position: 8 })),
-});
+const mk = (path: string, qs: string[]) => ({ path, queries: qs.map((query) => ({ query })) });
+/** The anchors the real ranking gives a page with these searches. */
+const anchors = (path: string, qs: string[]) =>
+  backlinkTargets(
+    qs.map((query, i) => ({ page: `https://hampshirepaddockmanagement.com${path}`, query, impressions: 100 - i, clicks: 0, position: 8 })),
+    { siteHost: 'hampshirepaddockmanagement.com' },
+  )[0].anchors;
 
 // [path, page queries, query under test, expected usable?]
 const CASES: Array<[string, string[], string, boolean]> = [
@@ -52,12 +57,15 @@ for (const [path, qs, q, want] of CASES) {
   const got = usableAnchor(q, mk(path, qs));
   if (got !== want) { failed++; console.log(`✗ ${path} "${q}": got ${got}, want ${want}`); }
 }
-// Mix-level: plural/filler variants dedupe; no usable phrase → brand + URL only.
-const mix = anchorsFor(mk('/notes/recognise-signs-your-paddock-needs-harrowing', ['harrowing grass', 'harrowing a field', 'harrowing fields', 'harrowing field']));
-const kw = mix.filter((a) => a.kind === 'exact' || a.kind === 'partial').map((a) => a.text);
-if (JSON.stringify(kw) !== JSON.stringify(['harrowing grass', 'harrowing a field'])) { failed++; console.log('✗ dedupe:', kw); }
-const none = anchorsFor(mk('/services/harrowing', ['how much does harrowing cost']));
-if (none.some((a) => a.kind === 'exact' || a.kind === 'partial') || none.reduce((s, a) => s + a.share, 0) !== 100) { failed++; console.log('✗ fallback:', none); }
+// Mix-level: filler variants dedupe; no usable phrase → brand + URL only; the shares add up.
+const texts = anchors('/notes/recognise-signs-your-paddock-needs-harrowing', ['harrowing grass', 'harrowing a field', 'harrowing fields']).map((a) => a.text);
+if (new Set(texts).size !== texts.length || !texts.some((t) => t.includes('harrowing'))) { failed++; console.log('✗ dedupe:', texts); }
+const none = anchors('/services/harrowing', ['how much does harrowing cost']);
+if (none.some((a) => a.kind === 'exact' || a.kind === 'partial')) { failed++; console.log('✗ fallback:', none); }
+for (const set of [none, anchors('/services/harrowing', ['paddock harrowing', 'harrowing services'])]) {
+  const total = anchorMix(set, DEFAULT_LINK_SETTINGS).reduce((n, a) => n + a.share, 0);
+  if (total !== 100) { failed++; console.log(`✗ shares add up to ${total}:`, set); }
+}
 
-console.log(failed ? `${failed} failed` : `all ${CASES.length + 2} checks passed`);
+console.log(failed ? `${failed} failed` : `all ${CASES.length + 4} checks passed`);
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,8 @@
+import crypto from 'node:crypto';
 import { getPayload } from 'payload';
 import config from '@payload-config';
+import { OAUTH_STATE_LABEL } from './cheatcode/config';
+import { secureEqual } from './secureEqual';
 
 /**
  * Google Search Console client — OAuth web-server flow.
@@ -35,7 +38,8 @@ const SCOPE = [
   'email',
 ].join(' ');
 
-let cachedToken: { value: string; expiresAt: number } | null = null;
+// Keyed on the refresh token, so reconnecting never serves a token with the old account or scopes.
+let cachedToken: { value: string; expiresAt: number; forRefresh: string } | null = null;
 
 export type GscRow = {
   keys?: string[];
@@ -70,6 +74,42 @@ export function isGscOAuthConfigured(): boolean {
       process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
       process.env.GSC_SITE_URL,
   );
+}
+
+/**
+ * OAuth `state`, signed by the server. A bare random state matched against a
+ * cookie proves nothing: anyone can set any cookie in their own browser and
+ * run the flow with their own Google account, overwriting the stored token.
+ * A signature only the admin-gated connect route can produce closes that. The key is derived from the OAuth client
+ * secret (server-only, always set when this flow is configured) under its own
+ * label, so the HMAC key is never the raw client secret.
+ */
+const STATE_TTL_MS = 10 * 60 * 1000;
+/** Serverless instances' clocks can disagree by a little. */
+const STATE_SKEW_MS = 60 * 1000;
+
+function stateMac(payload: string): string {
+  const key = crypto
+    .createHmac('sha256', process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? '')
+    .update(OAUTH_STATE_LABEL)
+    .digest();
+  return crypto.createHmac('sha256', key).update(payload).digest('hex');
+}
+
+export function signOAuthState(now = Date.now()): string {
+  const payload = `${now}.${crypto.randomBytes(16).toString('hex')}`;
+  return `${payload}.${stateMac(payload)}`;
+}
+
+export function verifyOAuthState(state: string, now = Date.now()): boolean {
+  if (!process.env.GOOGLE_OAUTH_CLIENT_SECRET) return false;
+  const i = state.lastIndexOf('.');
+  if (i < 0) return false;
+  const payload = state.slice(0, i);
+  if (!secureEqual(state.slice(i + 1), stateMac(payload))) return false;
+  const issued = Number(payload.split('.')[0]);
+  const age = now - issued;
+  return Number.isFinite(issued) && age > -STATE_SKEW_MS && age < STATE_TTL_MS;
 }
 
 export function buildOAuthRedirectUri(origin: string): string {
@@ -138,7 +178,7 @@ export async function fetchUserEmail(accessToken: string): Promise<string | null
 
 async function getAccessTokenFromRefresh(refreshToken: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && cachedToken.expiresAt - 60 > now) return cachedToken.value;
+  if (cachedToken && cachedToken.forRefresh === refreshToken && cachedToken.expiresAt - 60 > now) return cachedToken.value;
 
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
@@ -155,17 +195,22 @@ async function getAccessTokenFromRefresh(refreshToken: string): Promise<string> 
     throw new Error(`OAuth refresh failed: ${res.status} ${await res.text()}`);
   }
   const json = (await res.json()) as { access_token: string; expires_in: number };
-  cachedToken = { value: json.access_token, expiresAt: now + json.expires_in };
+  cachedToken = { value: json.access_token, expiresAt: now + json.expires_in, forRefresh: refreshToken };
   return json.access_token;
 }
 
-async function getStoredRefreshToken(): Promise<string | null> {
+async function readAuth(): Promise<{ refreshToken?: string | null; connectedEmail?: string | null }> {
   const payload = await getPayload({ config });
-  const auth = (await payload.findGlobal({
-    slug: 'gsc-auth',
-    depth: 0,
-  })) as { refreshToken?: string | null };
-  return auth.refreshToken ?? null;
+  return (await payload.findGlobal({ slug: 'gsc-auth', depth: 0 })) as { refreshToken?: string | null; connectedEmail?: string | null };
+}
+
+async function getStoredRefreshToken(): Promise<string | null> {
+  return (await readAuth()).refreshToken ?? null;
+}
+
+/** The Google account the stored token belongs to (for display). */
+export async function getConnectedEmail(): Promise<string | null> {
+  return (await readAuth()).connectedEmail ?? null;
 }
 
 /**
@@ -187,6 +232,15 @@ export async function isGscConnected(): Promise<boolean> {
   return Boolean(tok);
 }
 
+/** One more try after a timeout, a rate limit or a Google fault: a scheduled job shouldn't lose its run to a blip. */
+async function fetchRetrying(url: string, init: RequestInit): Promise<Response> {
+  const attempt = () => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+  const first = await attempt().catch(() => null);
+  if (first && first.status !== 429 && first.status < 500) return first;
+  await new Promise((r) => setTimeout(r, 1500));
+  return attempt();
+}
+
 export async function gscQuery(args: GscQueryArgs): Promise<GscRow[]> {
   const siteUrl = process.env.GSC_SITE_URL;
   if (!siteUrl) throw new Error('GSC_SITE_URL not set');
@@ -196,7 +250,7 @@ export async function gscQuery(args: GscQueryArgs): Promise<GscRow[]> {
 
   const token = await getAccessTokenFromRefresh(refreshToken);
   const url = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
-  const res = await fetch(url, {
+  const res = await fetchRetrying(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -222,13 +276,67 @@ export async function gscQuery(args: GscQueryArgs): Promise<GscRow[]> {
           }
         : {}),
     }),
-    signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) {
     throw new Error(`GSC query failed: ${res.status} ${await res.text()}`);
   }
   const json = (await res.json()) as { rows?: GscRow[] };
   return json.rows ?? [];
+}
+
+/** The most rows Search Console returns in one call. */
+const GSC_MAX_ROWS = 25_000;
+
+/**
+ * Every row a query has, a page of 25,000 at a time. Search Console sorts by
+ * clicks, so a shorter read loses exactly the searches this is after: shown
+ * often, never clicked.
+ */
+export async function gscQueryAll(args: Omit<GscQueryArgs, 'rowLimit' | 'startRow'>, maxPages = 8): Promise<GscRow[]> {
+  const out: GscRow[] = [];
+  for (let i = 0; i < maxPages; i++) {
+    const rows = await gscQuery({ ...args, rowLimit: GSC_MAX_ROWS, startRow: i * GSC_MAX_ROWS });
+    out.push(...rows);
+    if (rows.length < GSC_MAX_ROWS) break;
+  }
+  return out;
+}
+
+/**
+ * List the Search Console properties the connected account can access, with
+ * their exact property strings and permission levels. Used to diagnose the
+ * "insufficient permission for site" 403 — the caller can compare these against
+ * GSC_SITE_URL (URL-prefix `https://…/` vs domain `sc-domain:…` are different
+ * properties).
+ */
+export async function listSites(): Promise<Array<{ siteUrl: string; permissionLevel: string }>> {
+  const token = await getGoogleAccessToken();
+  const res = await fetch('https://searchconsole.googleapis.com/webmasters/v3/sites', {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`sites.list failed: ${res.status} ${await res.text()}`);
+  const json = (await res.json()) as {
+    siteEntry?: Array<{ siteUrl: string; permissionLevel: string }>;
+  };
+  return json.siteEntry ?? [];
+}
+
+/** The configured GSC property string (for diagnostics). */
+export function configuredSiteUrl(): string {
+  return process.env.GSC_SITE_URL ?? '';
+}
+
+/** Search Console's newest days are partial: every window ends this many days ago. */
+export const GSC_LAG_DAYS = 3;
+
+/**
+ * A window of exactly `days` days ending at the lag, or `back` whole windows
+ * before that. Both end dates are included, so 28 days starts 27 before its end.
+ */
+export function gscWindow(days: number, back = 0): { start: string; end: string } {
+  const end = GSC_LAG_DAYS + back * days;
+  return { start: isoDaysAgo(end + days - 1), end: isoDaysAgo(end) };
 }
 
 /** YYYY-MM-DD, n days before today (UTC). */

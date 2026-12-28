@@ -1,4 +1,4 @@
-import type { LinkSettings } from '@/app/api/cheatcode/lib/link-targets';
+import type { LinkSettings } from '@/lib/cheatcode/linkTargets';
 
 /** Form/URL field names → LinkSettings (unparseable values fall back later). */
 function num(v: unknown): number | undefined {

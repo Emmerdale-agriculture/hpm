@@ -1,10 +1,10 @@
 /**
  * scripts/check-link-outcomes.mts — checks for the whole-page backlink
- * verdict (wholePageVerdict in src/app/api/cheatcode/lib/outcomes.ts).
+ * verdict (wholePageVerdict in src/lib/cheatcode/outcomes.ts).
  * Run: npm run check:cheatcode  (exits 1 on failure)
  */
-import { earliestLive, windowBefore } from '../src/app/api/cheatcode/lib/link-brief';
-import { wholePageVerdict } from '../src/app/api/cheatcode/lib/outcomes';
+import { earliestLive, windowBefore } from '../src/lib/cheatcode/linkBrief';
+import { wholePageVerdict } from '../src/lib/cheatcode/outcomes';
 
 const m = (impressions: number, clicks: number, position: number) => ({ impressions, clicks, position });
 const CASES: Array<[string, ReturnType<typeof m>, ReturnType<typeof m> | null, string]> = [

@@ -43,10 +43,10 @@
 
 import { gscQuery, isoDaysAgo } from '../src/lib/gsc';
 import { fetchGa4PageEngagement, isGa4Configured, normaliseGa4Path } from '../src/lib/ga4';
-import { buildLinkDraft, isBrandQuery, linkTargetKey } from '../src/app/api/cheatcode/lib/link-targets';
-import { linkOpportunity, pageTotals, readLinkSettings } from '../src/app/api/cheatcode/lib/link-brief';
-import { fetchExistingDocs, getPayloadClient, persistOpportunity } from '../src/app/api/cheatcode/lib/persist';
-import { isoWeekLabel } from '../src/app/api/cheatcode/lib/types';
+import { buildLinkDraft, isBrandQuery, linkTargetKey } from '../src/lib/cheatcode/linkTargets';
+import { linkOpportunity, pageTotals, readLinkSettings } from '../src/lib/cheatcode/linkBrief';
+import { fetchExistingDocs, getPayloadClient, persistOpportunity } from '../src/lib/cheatcode/persist';
+import { isoWeekLabel } from '../src/lib/cheatcode/types';
 
 const EXECUTE = process.argv.includes('--execute');
 const SUPERSEDE = [77, 78];

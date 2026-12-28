@@ -12,7 +12,7 @@
  */
 
 import { NextResponse } from 'next/server';
-import { checkCronAuth } from '../cheatcode/lib/auth';
+import { cronAuthorised } from '@/lib/cronAuth';
 import { runTenderWatch, type WatchSummary } from '@/lib/tenders/watch';
 
 export const maxDuration = 300;
@@ -41,8 +41,7 @@ function report(summary: WatchSummary) {
 }
 
 export async function GET(req: Request) {
-  const unauth = checkCronAuth(req);
-  if (unauth) return unauth;
+  if (!cronAuthorised(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   try {
     const summary = await runTenderWatch({ skipRenewals: new Date().getUTCDay() !== 1 });
     if (summary.errors.length) console.warn('[tender-watch] errors:', summary.errors);
@@ -54,8 +53,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const unauth = checkCronAuth(req);
-  if (unauth) return unauth;
+  if (!cronAuthorised(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const q = new URL(req.url).searchParams;
   const sinceParam = q.get('since');
   const since = sinceParam ? new Date(sinceParam) : undefined;

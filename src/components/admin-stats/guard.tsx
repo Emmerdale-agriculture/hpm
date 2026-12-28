@@ -11,6 +11,13 @@ import {
 import styles from '@/app/admin-stats/admin-stats.module.css';
 import { SubNav } from './SubNav';
 
+/** Signed in to the admin, or sent to sign in. For pages that work without Google. */
+export async function requireLogin(activePath: string): Promise<void> {
+  const payload = await getPayload({ config });
+  const { user } = await payload.auth({ headers: await headers() });
+  if (!user) redirect(`/admin/login?redirect=${encodeURIComponent(activePath)}`);
+}
+
 /**
  * Shared "is the user logged in + GSC connected" check used by every
  * /admin-stats/* sub-page. Returns either a JSX placeholder (auth/setup
@@ -19,12 +26,7 @@ import { SubNav } from './SubNav';
 export async function adminStatsGuard(activePath: string): Promise<{
   block: React.ReactNode | null;
 }> {
-  const payload = await getPayload({ config });
-  const h = await headers();
-  const { user } = await payload.auth({ headers: h });
-  if (!user) {
-    redirect(`/admin/login?redirect=${encodeURIComponent(activePath)}`);
-  }
+  await requireLogin(activePath);
 
   if (!isGscOAuthConfigured()) {
     return {
