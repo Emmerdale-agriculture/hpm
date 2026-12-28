@@ -89,6 +89,16 @@ const nextConfig = {
         destination: 'https://hampshirepaddockmanagement.com/:path*',
         permanent: true,
       },
+      // The production vercel.app address serves a full copy of the site, and
+      // some search tools list it instead of the real domain. /api stays put:
+      // Vercel's cron jobs may call this host and don't follow redirects.
+      // Per-deployment preview addresses are untouched.
+      {
+        source: '/:path((?!api/|_next/).*)',
+        has: [{ type: 'host', value: 'hpm-site-eta.vercel.app' }],
+        destination: 'https://hampshirepaddockmanagement.com/:path',
+        permanent: true,
+      },
       // Services renamed during the rebuild
       { source: '/services/dung-sweeping',       destination: '/services/manure-sweeping',       permanent: true },
       { source: '/services/fertiliser-spraying', destination: '/services/fertiliser-application', permanent: true },
