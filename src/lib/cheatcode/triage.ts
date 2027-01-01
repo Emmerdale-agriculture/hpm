@@ -36,6 +36,17 @@ export function triageRow(row: QueryRow): TriageVerdict {
   return { candidate: false, reason: 'no trigger matched' };
 }
 
+/**
+ * Marks articles past the per-run cap as deferred, biggest opportunity first.
+ * Run it after the cooldown gates: a search that is resting must not use up
+ * a place.
+ */
+export function capArticles<T extends { type: QueryOpportunityType; row: QueryRow; deferred?: boolean }>(items: T[], cap: number): T[] {
+  const articles = items.filter((i) => i.type === 'new_article').sort((a, b) => articleScore(b.row) - articleScore(a.row));
+  const over = new Set(articles.slice(cap));
+  return items.map((i) => (over.has(i) ? { ...i, deferred: true } : i));
+}
+
 /** Ranks new_article candidates for the per-run cap. */
 export function articleScore(row: { impressions: number; position: number }): number {
   return row.impressions / Math.max(row.position, 1);
@@ -131,6 +142,42 @@ export function automatedQueries(rows: GscRow[]): Set<string> {
     if (versions.length < TEMPLATE_MIN_VERSIONS) continue;
     if (versions.some((q) => clicks.get(q)! > 0)) continue;
     versions.forEach((q) => out.add(q));
+  }
+  return out;
+}
+
+/**
+ * Rank checkers by their timetable: the wording is ordinary but the search
+ * only happens on one weekday. "paddock spraying" had 213 impressions in
+ * December 2026, 96% of them on Tuesdays, and not one click.
+ *
+ * Takes (query, date) rows. All of these must hold, so that a busy day or a
+ * quiet search isn't mistaken for a timetable:
+ *  - enough impressions to be raised at all, and no clicks;
+ *  - at least 80% on the same weekday;
+ *  - that weekday in three or more different weeks.
+ */
+const TIMETABLE_MIN_SHARE = 0.8;
+const TIMETABLE_MIN_WEEKS = 3;
+
+export function timetabledQueries(rows: GscRow[]): Set<string> {
+  const seen = new Map<string, { clicks: number; total: number; byDay: number[]; weeks: number[] }>();
+  for (const r of rows) {
+    const [query, date] = r.keys ?? [];
+    if (!query || !date || !(r.impressions > 0)) continue;
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+    const s = seen.get(query) ?? { clicks: 0, total: 0, byDay: Array(7).fill(0), weeks: Array(7).fill(0) };
+    s.clicks += r.clicks;
+    s.total += r.impressions;
+    s.byDay[day] += r.impressions;
+    s.weeks[day]++; // one row per date, so each is a different week
+    seen.set(query, s);
+  }
+  const out = new Set<string>();
+  for (const [query, s] of seen) {
+    if (s.clicks > 0 || s.total < MIN_IMPRESSIONS) continue;
+    const top = s.byDay.indexOf(Math.max(...s.byDay));
+    if (s.byDay[top] / s.total >= TIMETABLE_MIN_SHARE && s.weeks[top] >= TIMETABLE_MIN_WEEKS) out.add(query);
   }
   return out;
 }

@@ -45,13 +45,13 @@ dev server.
 
 1. 28 days of Search Console, every row.
 2. One row per search, on the page shown most; other pages shown for it are kept as a "split" warning. Don't switch this to best position: it hides big searches whose best-placed page is a bit-part one.
-3. Triage by position and impressions (`triage.ts` holds the thresholds; nothing under 30 impressions).
+3. Triage by position and impressions (`triage.ts` holds the thresholds; nothing under 30 impressions). Rank checkers are left out first: by wording, or by only ever searching on one weekday.
 4. Haiku says what the searcher wants and drops searches that aren't ours.
-5. An "article" that a page of ours already covers becomes an addition to that page.
+5. An "article" that a page of ours already covers, or that the page Google shows for it covers, becomes an addition to that page.
 6. Searches already open, or decided in the last 120 days, rest.
 7. Wordings of one search on one page become one idea.
 8. Opus drafts, having read the live page. Code then checks the rules: no question already answered, no link already there, no address that doesn't exist.
-9. At most two articles a run, saved as unpublished posts. The rest wait on the page with a "Write the article" button.
+9. At most two articles a run, not counting searches at rest, saved as unpublished posts. The rest wait on the page with a "Write the article" button.
 10. The agency's brief.
 11. Ideas done 6–26 weeks ago are measured again: improved, flat, worse or gone.
 12. The email goes to `DIGEST_TO_EMAIL` even when nothing was found.

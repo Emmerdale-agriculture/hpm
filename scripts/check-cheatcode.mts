@@ -10,6 +10,7 @@ import { snapshotRows, weekOf } from '../src/lib/cheatcode/backlinkSnapshot';
 import { backlinkTargets, homeIsNext, NO_LINKS, planAnchors, type BacklinkTarget } from '../src/lib/cheatcode/backlinks';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { withEnums } from '../src/lib/cheatcode/llm';
+import { findCollision } from '../src/lib/cheatcode/collision';
 import { ClassificationSchema } from '../src/lib/cheatcode/prompts';
 import { briefHolding, placedCounts, withOrdered, type Brief } from '../src/lib/cheatcode/linkCounts';
 import { averageTargetDa, buildLinkDraft, normaliseLinkSettings, planLinks } from '../src/lib/cheatcode/linkTargets';
@@ -17,7 +18,7 @@ import { cleanDomain, isOurTrade, mergeGaps, readProspects, volumeKeywords } fro
 import { markdownToLexical } from '../src/lib/cheatcode/markdownLexical';
 import { mergeCounts, readOwnLinks } from '../src/lib/cheatcode/ownLinks';
 import { holdsQuery } from '../src/lib/cheatcode/persist';
-import { automatedQueries, groupByQuery, triageRow } from '../src/lib/cheatcode/triage';
+import { automatedQueries, capArticles, groupByQuery, timetabledQueries, triageRow } from '../src/lib/cheatcode/triage';
 import { canWriteArticle } from '../src/lib/cheatcode/writeArticle';
 import { cronAuthorised } from '../src/lib/cronAuth';
 import { DataForSeoBudget } from '../src/lib/dataforseo';
@@ -83,6 +84,35 @@ check('triage never raises a search below the floor', () => {
 });
 check('automated-query detection leaves ordinary searches alone', () => {
   assert.equal(automatedQueries([q('paddock topping', 'https://x/a', 90, 9)]).size, 0);
+});
+const daily = (query: string, days: Array<[string, number]>, clicks = 0) =>
+  days.map(([date, impressions]) => ({ keys: [query, date], impressions, clicks, ctr: 0, position: 4 }));
+check('a search made on one weekday, week after week, is a rank checker', () => {
+  const tuesdays: Array<[string, number]> = [['2026-12-08', 14], ['2026-12-15', 128], ['2026-12-22', 19], ['2026-12-29', 43]];
+  const got = (days: Array<[string, number]>, clicks = 0) => timetabledQueries(daily('paddock spraying', days, clicks)).size;
+  assert.equal(got([...tuesdays, ['2026-12-20', 1], ['2026-12-28', 4]]), 1);
+  assert.equal(got(tuesdays, 1), 0, 'a click means a person');
+  assert.equal(got([['2026-12-15', 128]]), 0, 'one busy day is not a timetable');
+  assert.equal(got([...tuesdays, ['2026-12-17', 90]]), 0, 'other days too');
+  assert.equal(got(tuesdays.map(([d]) => [d, 2])), 0, 'too few to matter');
+});
+check('the article cap takes the biggest and leaves other ideas alone', () => {
+  const item = (query: string, type: 'new_article' | 'on_page_tweak', impressions: number) => ({
+    type, row: { query, clicks: 0, impressions, ctr: 0, position: 30 },
+  });
+  const got = capArticles([item('a', 'new_article', 40), item('t', 'on_page_tweak', 10), item('b', 'new_article', 90), item('c', 'new_article', 60)], 2);
+  assert.deepEqual(got.filter((i) => i.deferred).map((i) => i.row.query), ['a']);
+  assert.ok(capArticles([item('a', 'new_article', 40)], 2).every((i) => !i.deferred));
+});
+check('an article our shown page already covers becomes a change to that page', () => {
+  const acorns = {
+    path: '/notes/acorns-and-horses-the-hidden-autumn-danger-in-your-paddocks', kind: 'note' as const,
+    title: 'Are Acorns Poisonous to Horses? Why Every Horse Owner Should Remove Acorns from Their Paddocks',
+  };
+  const shownPage = `https://hampshirepaddockmanagement.com${acorns.path}`;
+  assert.equal(findCollision('acorn poisoning in horses', [acorns], { shownPage })?.path, acorns.path);
+  assert.equal(findCollision('ragwort poisoning in horses', [acorns], { shownPage }), null);
+  assert.equal(findCollision('acorn poisoning in horses', [acorns]), null);
 });
 check('missed clicks needs a click to have been due', () => {
   const row = (impressions: number, clicks: number) => ({ keys: ['a'], impressions, clicks, ctr: 0, position: 2 });

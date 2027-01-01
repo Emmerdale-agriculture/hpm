@@ -3,8 +3,13 @@
  * already have? Stopwords stripped, light stemming, Jaccard over tokens of
  * the query vs each page's title + path. A hit turns the new_article into an
  * on_page_tweak against the existing page.
+ *
+ * Long titles sink a Jaccard score, so the page Google already shows for the
+ * search also counts when its title and path cover every word of the query:
+ * "acorn poisoning in horses" scored far too low against our acorn note.
  */
 
+import { normaliseGa4Path } from '@/lib/ga4';
 import type { SiteDoc } from './persist';
 
 const STOPWORDS = new Set([
@@ -44,9 +49,27 @@ function jaccard(a: string[], b: string[]): number {
   return union === 0 ? 0 : overlap / union;
 }
 
-export function findCollision(query: string, docs: SiteDoc[], threshold = 0.55): SiteDoc | null {
+/** Same word, allowing for endings the stemmer misses: poison / poisonous, hors / horse. */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3;
+}
+
+function covers(query: string[], page: string[]): boolean {
+  return new Set(query).size >= 2 && query.every((t) => page.some((p) => sameWord(t, p)));
+}
+
+export function findCollision(
+  query: string,
+  docs: SiteDoc[],
+  { threshold = 0.55, shownPage }: { threshold?: number; shownPage?: string } = {},
+): SiteDoc | null {
   const q = tokens(query);
   if (!q.length) return null;
+  const shownPath = shownPage ? normaliseGa4Path(shownPage) : null;
+  const shown = shownPath ? docs.find((d) => d.kind !== 'hub' && d.path === shownPath) : undefined;
+  if (shown && covers(q, [...tokens(shown.title), ...tokens(shown.path)])) return shown;
   let best: { doc: SiteDoc; score: number } | null = null;
   for (const doc of docs) {
     if (doc.kind === 'hub') continue;

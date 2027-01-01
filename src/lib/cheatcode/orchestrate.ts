@@ -28,7 +28,7 @@ import {
   type Payload,
   type SiteDoc,
 } from './persist';
-import { articleScore, automatedQueries, groupByQuery, isBrandQuery, triageRow } from './triage';
+import { automatedQueries, capArticles, groupByQuery, isBrandQuery, timetabledQueries, triageRow } from './triage';
 import {
   expectedCtrForPosition,
   isoWeekLabel,
@@ -144,6 +144,12 @@ export async function runAgent(payload: Payload, opts: RunOptions = {}): Promise
   // 3) Triage. The brand is most of the clicks and lands where it should;
   //    rank checkers never click at all.
   const automated = automatedQueries(rows);
+  try {
+    const daily = await gscQueryAll({ startDate: gscRange.start, endDate: gscRange.end, dimensions: ['query', 'date'] });
+    for (const query of timetabledQueries(daily)) automated.add(query);
+  } catch (err) {
+    errors.push(`Rank-checker check by date failed (run carried on without it): ${msg(err)}`);
+  }
   summary.counts.automatedSkipped = automated.size;
   const grouped = groupByQuery(rows);
   const candidates = grouped
@@ -184,19 +190,17 @@ export async function runAgent(payload: Payload, opts: RunOptions = {}): Promise
       others.push(w);
       continue;
     }
-    const hit = findCollision(w.row.query, docs);
+    const hit = findCollision(w.row.query, docs, { shownPage: w.row.page });
     if (hit) {
       const page = absoluteUrl(origin, hit.path);
       const otherPages = w.row.otherPages?.filter((p) => p.page !== page);
       others.push({ ...w, type: 'on_page_tweak', row: { ...w.row, page, otherPages: otherPages?.length ? otherPages : undefined } });
     } else articles.push(w);
   }
-  articles.sort((a, b) => articleScore(b.row) - articleScore(a.row));
   const work: WorkItem[] = [
     ...others.filter((w) => w.type === 'meta_rewrite'),
     ...others.filter((w) => w.type === 'on_page_tweak'),
-    ...articles.slice(0, articleCap),
-    ...articles.slice(articleCap).map((w) => ({ ...w, deferred: true })),
+    ...articles,
   ];
 
   // 7) Gates: already raised this week → skip; on cooldown → held back.
@@ -229,7 +233,7 @@ export async function runAgent(payload: Payload, opts: RunOptions = {}): Promise
   //    strings, and each used to get its own draft of much the same section.
   const leads: WorkItem[] = [];
   const byKey = new Map<string, WorkItem>();
-  for (const item of live) {
+  for (const item of capArticles(live, articleCap)) {
     if (item.type === 'new_article' || !item.row.page) {
       leads.push(item);
       continue;
